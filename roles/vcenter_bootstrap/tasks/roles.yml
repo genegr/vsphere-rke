@@ -9,9 +9,9 @@
     local_privilege_ids: "{{ item.privileges }}"
     action: set
     state: present
-  loop:
-    - { name: "{{ prov_role }}", privileges: "{{ prov_role_privileges }}" }
-    - { name: "{{ placement_role }}", privileges: "{{ placement_role_privileges }}" }
-    - { name: "{{ csi_role }}", privileges: "{{ csi_role_privileges }}" }
+  loop: >-
+    {{ [{'name': prov_role, 'privileges': prov_role_privileges},
+        {'name': placement_role, 'privileges': placement_role_privileges}]
+       + ([{'name': csi_role, 'privileges': csi_role_privileges}] if vsphere_csi_enabled | bool else []) }}
   loop_control:
     label: "{{ item.name }}"

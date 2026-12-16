@@ -11,5 +11,12 @@
   hosts: k8s_cluster
   gather_facts: true
   tags: [rke2]
+  pre_tasks:
+    - name: Check the rke2_version format
+      ansible.builtin.assert:
+        that: rke2_version is match('^v\d+\.\d+\.\d+\+rke2r\d+$')
+        fail_msg: "rke2_version must be an RKE2 release tag like v1.36.5+rke2r1, got {{ rke2_version }}"
+        quiet: true
+      run_once: true
   roles:
     - role: lablabs.rke2

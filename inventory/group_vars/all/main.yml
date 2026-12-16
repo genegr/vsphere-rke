@@ -31,7 +31,13 @@ placement_role: "{{ cluster_name }}-placement"
 csi_role: "{{ cluster_name }}-csi"
 
 # --- Ubuntu template ---------------------------------------------------------------
-ubuntu_release: noble                          # 24.04 LTS cloud image
+# Node OS: an Ubuntu LTS release from ubuntu_releases (cloud image OVA -> template). Changing it builds a new
+# template for new nodes only; existing nodes keep their OS (node_prep stops on a mismatch).
+ubuntu_version: "24.04"                        # quote it: unquoted 26.10 would be the number 26.1
+ubuntu_releases:                               # supported versions -> cloud-images.ubuntu.com codename
+  "24.04": noble
+  "26.04": resolute
+ubuntu_release: "{{ ubuntu_releases[ubuntu_version | string] | default('') }}"
 ubuntu_ova_url: "https://cloud-images.ubuntu.com/{{ ubuntu_release }}/current/{{ ubuntu_release }}-server-cloudimg-amd64.ova"
 template_name: "{{ cluster_name }}-ubuntu-{{ ubuntu_release }}-tpl"
 vm_hw_version: 21
@@ -39,6 +45,8 @@ vm_hw_version: 21
 # --- Nodes -------------------------------------------------------------------
 control_plane_count: 3
 worker_count: 2
+control_plane_names: []                        # explicit VM/node names (one per node); [] = <cluster>-cp-NN
+worker_names: []                               # [] = <cluster>-wk-NN
 cp_cpus: 4
 cp_memory_mb: 8192
 cp_disk_gb: 60
@@ -58,11 +66,17 @@ dns_servers: [192.0.2.53]
 dns_search: [example.com]
 
 # --- RKE2 --------------------------------------------------------------------
-rke2_version: v1.36.5+rke2r1
+rke2_version: v1.36.5+rke2r1                   # any RKE2 release tag (vX.Y.Z+rke2rN); a newer one = rolling upgrade
 rke2_api_vip: ""                               # "" = first control-plane node IP (no VIP)
 rke2_ingress_controller: traefik               # RKE2-packaged Traefik (version follows rke2_version)
 
-# --- vSphere CPI / CSI --------------------------------------------------------
+# --- Storage backend ----------------------------------------------------------
+# true: vSphere CPI + CSI (CSI SSO account, storage tag/policy, RKE2 with an external cloud provider).
+# false: no vSphere integration in the cluster: RKE2's built-in cloud controller and local-path-provisioner
+# (node-local hostPath volumes). Changing it on an existing cluster means rebuilding the nodes (stage 3 setting).
+vsphere_csi_enabled: true
+
+# --- vSphere CPI / CSI (vsphere_csi_enabled: true) ------------------------------
 cpi_chart_version: 1.36.0                      # latest published vsphere-cpi chart (CPI v1.36 for k8s 1.36)
 cpi_region_tag_category: ""                    # vSphere tag categories for topology; "" = no zones
 cpi_zone_tag_category: ""
@@ -77,10 +91,17 @@ storageclass_reclaim_policy: Delete
 storageclass_fstype: ext4
 csi_smoke_test: false
 
+# --- local-path-provisioner (vsphere_csi_enabled: false) ---------------------
+local_path_version: v0.0.39
+local_path_node_path: /opt/local-path-provisioner   # on the node's root disk (cp_disk_gb / worker_disk_gb)
+local_path_storageclass_default: true
+local_path_smoke_test: false
+
 # --- MetalLB / Traefik (stage 5) ---------------------------------------------
 metallb_chart_version: 0.16.1
 metallb_namespace: metallb-system
-metallb_address_pool: []                       # L2 pool outside the DHCP scope, e.g. [192.0.2.240-192.0.2.250]
+metallb_address_pool: []                       # L2 pool outside the DHCP scope, e.g. [192.0.2.240-192.0.2.250];
+                                               # [] = skip stage 5 (Traefik stays a DaemonSet on hostPort 80/443)
 metallb_frrk8s: false                          # FRR (frr-k8s) BGP backend; not needed for L2
 traefik_lb_ip: ""                              # fixed LoadBalancer IP for Traefik from the pool; "" = MetalLB picks
 traefik_replicas: 2                            # capped at the number of nodes

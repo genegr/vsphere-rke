@@ -1,7 +1,8 @@
 locals {
   # Node map keyed by VM name so scaling a pool never renames existing nodes.
+  # Names: explicit lists when given, else <cluster>-cp-NN / <cluster>-wk-NN.
   control_plane = {
-    for i in range(var.control_plane_count) : format("%s-cp-%02d", var.cluster_name, i + 1) => {
+    for i in range(var.control_plane_count) : (length(var.control_plane_names) > 0 ? var.control_plane_names[i] : format("%s-cp-%02d", var.cluster_name, i + 1)) => {
       role   = "server"
       index  = i
       cpus   = var.cp_cpus
@@ -10,7 +11,7 @@ locals {
     }
   }
   workers = {
-    for i in range(var.worker_count) : format("%s-wk-%02d", var.cluster_name, i + 1) => {
+    for i in range(var.worker_count) : (length(var.worker_names) > 0 ? var.worker_names[i] : format("%s-wk-%02d", var.cluster_name, i + 1)) => {
       role   = "agent"
       index  = var.control_plane_count + i
       cpus   = var.worker_cpus

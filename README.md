@@ -1,8 +1,13 @@
 # vsphere-rke
 
-Deploys an **RKE2** Kubernetes cluster on **Ubuntu 24.04 VMs on vSphere**, then the **vSphere CPI and CSI** drivers
+Deploys an **RKE2** Kubernetes cluster on **Ubuntu LTS VMs on vSphere** (24.04 by default, 26.04 selectable), then the **vSphere CPI and CSI** drivers
 and a StorageClass backed by a tag-based **SPBM storage policy**, plus **MetalLB** (L2) and RKE2's **Traefik** ingress
 controller on a fixed LoadBalancer IP.
+
+A lighter variant (`vsphere_csi_enabled: false`) skips the vSphere integration inside the cluster: RKE2's built-in
+cloud controller, **local-path-provisioner** (node-local hostPath volumes) as the default StorageClass, and no CSI
+account in vCenter. With an empty `metallb_address_pool`, `site.yml` skips stage 5 and RKE2's Traefik stays a
+DaemonSet on host ports 80/443.
 
 Every tool (OpenTofu, Ansible, govc, Helm, kubectl) runs inside one container image built from this repo.
 The jump box only needs Docker.
@@ -13,6 +18,7 @@ The jump box only needs Docker.
                          ├► stage 2  OpenTofu  node VMs                 (provisioner account)
                          ├► stage 3  Ansible   OS prep + RKE2           (SSH key)
                          ├► stage 4  Ansible   CPI + CSI + StorageClass (CSI account, stored in-cluster)
+                         │                     or local-path-provisioner (vsphere_csi_enabled: false)
                          └► stage 5  Ansible   MetalLB + Traefik        (kubeconfig)
 ```
 
@@ -20,7 +26,8 @@ The jump box only needs Docker.
 
 **In vCenter (stage 1, run as the SSO administrator):**
 - Two SSO service accounts: `svc-<cluster>-prov`, used by OpenTofu only, and `svc-<cluster>-csi`, used by the
-  in-cluster CPI/CSI only.
+  in-cluster CPI/CSI only. Without CSI, only the provisioner account and its two roles exist, and the tag and storage
+  policy below aren't created.
 - Three least-privilege roles: `<cluster>-provisioner`, `<cluster>-placement` and `<cluster>-csi`, granted only
   on the objects they need. The minimum profiles are in
   [docs/vcenter-user-profiles.md](docs/vcenter-user-profiles.md), and `playbooks/vcenter-access.yml` creates
@@ -28,7 +35,7 @@ The jump box only needs Docker.
 - The VM folder `<cluster>`.
 - The tag category `<cluster>-k8s-storage` and tag `<cluster>-csi-datastore`, attached to the CSI datastore.
 - The tag-based storage policy `<cluster>-csi-policy`.
-- The template `<cluster>-ubuntu-noble-tpl`, made from the Ubuntu cloud image OVA. It is never booted, and its vApp
+- The template `<cluster>-ubuntu-<codename>-tpl` (e.g. `noble` for 24.04), made from the Ubuntu cloud image OVA. It is never booted, and its vApp
   options are removed.
 
 **Nodes (stage 2):** `control_plane_count` × `<cluster>-cp-NN` and `worker_count` × `<cluster>-wk-NN`, cloned with
@@ -82,9 +89,9 @@ For unattended runs, put the vault password in `.state/vault-pass` (mode 600) an
 | `playbooks/01-vcenter-bootstrap.yml` | SSO users, roles, folder, storage policy, permissions, template | `--tags users,roles,permissions,storage_policy,template`; `-e force_template=true`; `-e sso_reset_passwords=true` |
 | `playbooks/02-nodes.yml` | `tofu apply` for the node VMs, writes `inventory/nodes.generated.yml` | `-e tofu_debug=true` (vSphere SOAP trace for privilege errors) |
 | `playbooks/03-rke2.yml` | apt upgrade, multipath blacklist, RKE2 | — |
-| `playbooks/04-vsphere-csi.yml` | CPI, CSI, StorageClass | `-e csi_smoke_test=true` (PVC + pod round trip) |
+| `playbooks/04-vsphere-csi.yml` | CPI, CSI, StorageClass; or local-path-provisioner | `-e csi_smoke_test=true` / `-e local_path_smoke_test=true` (PVC + pod round trip) |
 | `playbooks/05-ingress.yml` | MetalLB, Traefik on a LoadBalancer IP | `--tags metallb,traefik`; `-e ingress_smoke_test=true` (whoami through an Ingress) |
-| `playbooks/site.yml` | 01 → 05 | — |
+| `playbooks/site.yml` | 01 → 05 (05 only with a `metallb_address_pool`) | — |
 | `playbooks/vcenter-access.yml` | only the SSO users, roles, folder and permissions, then reads the effective privileges back | `--tags verify`; `-e sso_reset_passwords=true` |
 | `playbooks/99-destroy.yml` | `tofu destroy` of the nodes | `-e destroy_volumes=true`, `-e destroy_bootstrap=true` |
 
@@ -100,21 +107,25 @@ The most important:
 |---|---|---|
 | `cluster_name` | `rke2-01` | prefix for every vCenter object and VM name |
 | `vcenter_hostname` / `sso_domain` | `vcenter.example.com` / `vsphere.local` | logins are `user@<sso_domain>` |
-| `vsphere_datacenter` / `vsphere_cluster` | `Datacenter` / `Cluster` | |
+| `vsphere_datacenter` / `vsphere_cluster` | `Datacenter` / `Cluster` | `vsphere_cluster: ""` for a standalone ESXi host (set `vsphere_host`) |
 | `vsphere_host` | `""` | ESXi host the node VMs and template are placed on; empty lets the cluster choose. With DRS this sets the initial placement only |
 | `vsphere_resource_pool` | `""` | empty means the cluster root pool |
 | `vsphere_datastore` | `datastore1` | node VM disks |
 | `csi_datastore` | `= vsphere_datastore` | datastore or datastore cluster targeted by the storage policy |
 | `vsphere_network` | `VM Network` | |
 | `control_plane_count` / `worker_count` | `3` / `2` | the control-plane count must be odd |
+| `control_plane_names` / `worker_names` | `[]` / `[]` | explicit VM/node names, one per node; empty = `<cluster>-cp-NN` / `<cluster>-wk-NN` |
 | `cp_*` / `worker_*` | 4 vCPU, 8/16 GB, 60/100 GB | |
 | `network_mode` | `dhcp` | `static` uses `static_cidr`, `static_ip_offset`, `static_gateway`, `dns_servers` |
-| `rke2_version` | `v1.36.5+rke2r1` | |
+| `ubuntu_version` | `"24.04"` | node OS: a key of `ubuntu_releases` (`"24.04"`, `"26.04"`). Applies to new nodes; existing ones must be rebuilt |
+| `rke2_version` | `v1.36.5+rke2r1` | any RKE2 release tag; raising it on a running cluster is a rolling upgrade |
 | `rke2_api_vip` | `""` | empty means the first server's IP; set a free IP for keepalived HA |
+| `vsphere_csi_enabled` | `true` | `false`: no CPI/CSI/CSI account; local-path-provisioner instead. Fixed at install (stage 3) |
 | `csi_version` / `cpi_chart_version` | `v3.7.4` / `1.36.0` | |
+| `local_path_version` / `local_path_node_path` | `v0.0.39` / `/opt/local-path-provisioner` | used without CSI; volumes live on the node's root disk |
 | `storage_policy_name` / `storageclass_name` | `<cluster>-csi-policy` / `vsphere-csi` | |
 | `rke2_ingress_controller` | `traefik` | RKE2's packaged ingress controller (`ingress-nginx` and `none` also work; stage 5 assumes Traefik) |
-| `metallb_address_pool` | `[]` | **required for stage 5**: free addresses outside the DHCP scope, e.g. `[192.0.2.240-192.0.2.250]` |
+| `metallb_address_pool` | `[]` | **required for stage 5**: free addresses outside the DHCP scope, e.g. `[192.0.2.240-192.0.2.250]`; empty = `site.yml` skips stage 5 |
 | `traefik_lb_ip` | `""` | Traefik's fixed IP from the pool; empty lets MetalLB pick |
 | `metallb_chart_version` / `metallb_frrk8s` | `0.16.1` / `false` | frr-k8s is only needed for BGP |
 

@@ -16,10 +16,12 @@
 - name: CSI datastore(s)
   ansible.builtin.import_tasks: datastores.yml
   tags: [always]
+  when: vsphere_csi_enabled | bool
 
 - name: Storage policy
   ansible.builtin.import_tasks: storage_policy.yml
   tags: [storage_policy]
+  when: vsphere_csi_enabled | bool
 
 - name: Permissions
   ansible.builtin.import_tasks: permissions.yml

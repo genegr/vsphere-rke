@@ -1,9 +1,10 @@
 ---
-# Stage 4 - vSphere CPI + CSI + StorageClass, configured with the CSI service account.
-- name: Deploy vSphere CPI and CSI
+# Stage 4 - storage. vsphere_csi_enabled (default): vSphere CPI + CSI + StorageClass, configured with the
+# CSI service account. Otherwise: local-path-provisioner (node-local hostPath volumes) as the default class.
+- name: Deploy cluster storage
   hosts: localhost
   gather_facts: false
-  tags: [csi]
+  tags: [storage, csi]
   module_defaults:
     group/kubernetes.core.k8s:
       kubeconfig: "{{ state_dir }}/kubeconfig"
@@ -11,3 +12,6 @@
       kubeconfig: "{{ state_dir }}/kubeconfig"
   roles:
     - role: vsphere_cpi_csi
+      when: vsphere_csi_enabled | bool
+    - role: local_path
+      when: not (vsphere_csi_enabled | bool)
