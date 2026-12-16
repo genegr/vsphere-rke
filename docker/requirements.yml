@@ -3,13 +3,13 @@ collections:
   - name: community.vmware
     version: 7.0.0
   - name: vmware.vmware
-    version: 2.12.0
+    version: 2.14.0
   - name: kubernetes.core
-    version: 6.6.0
+    version: 7.0.0
   - name: community.general
-    version: 13.5.0
+    version: 14.1.0
   - name: community.crypto
-    version: 3.5.0
+    version: 3.6.1
   - name: ansible.utils
     version: 6.1.1
   - name: ansible.posix
@@ -18,4 +18,4 @@ roles:
   - name: lablabs.rke2
     src: https://github.com/lablabs/ansible-role-rke2.git
     scm: git
-    version: 1.54.0
+    version: 1.55.0

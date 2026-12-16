@@ -31,7 +31,7 @@
     chart_version: "{{ metallb_chart_version }}"
     release_namespace: "{{ metallb_namespace }}"
     wait: true
-    wait_timeout: 10m
+    timeout: 10m                     # kubernetes.core 7 removed helm's wait_timeout
     values:
       # frr-k8s is the chart's default BGP backend (an FRR DaemonSet, ~170 MiB per node); L2 mode
       # doesn't use it, and without it the speaker runs in native mode.

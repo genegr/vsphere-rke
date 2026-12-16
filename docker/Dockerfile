@@ -6,10 +6,10 @@ ARG PYTHON_IMAGE=python:3.13-slim
 
 # --- static binaries --------------------------------------------------------
 FROM ${PYTHON_IMAGE} AS bins
-ARG TOFU_VERSION=1.13.1
-ARG GOVC_VERSION=0.55.2
-ARG HELM_VERSION=3.22.0
-ARG KUBECTL_VERSION=1.37.1
+ARG TOFU_VERSION=1.13.11
+ARG GOVC_VERSION=0.56.2
+ARG HELM_VERSION=3.22.2
+ARG KUBECTL_VERSION=1.37.4
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates curl unzip \
  && rm -rf /var/lib/apt/lists/*

@@ -26,6 +26,14 @@ Human docs: `README.md`.
 - **Secrets never on a command line.** `community.general.terraform` echoes the full `-var` list on failure, so
   pass secrets as `TF_VAR_*` through `environment:`. Use `no_log: true` on tasks that carry passwords.
 - **Pin every version**: Dockerfile ARGs, `docker/requirements.{txt,yml}`, `tofu/nodes/versions.tf`, `group_vars`.
+- **Tofu and Ansible stay on their latest stable releases.** Before a deploy, an image rebuild or a change to the
+  toolbox, check upstream for the latest stable versions of: OpenTofu (`TOFU_VERSION`), the tofu providers
+  (`tofu/nodes/versions.tf`, then refresh `.terraform.lock.hcl`), ansible-core and the Python libs it uses
+  (`requirements.txt`), and every collection/role in `requirements.yml` (lablabs.rke2 included). Bump the pins,
+  rebuild, and re-verify (second run `changed=0`, smoke tests). Read the changelog before a major bump. If a major
+  can't be taken yet, say why and record it here.
+  - **Held back:** Helm stays on the latest 3.x (user decision, 2026-12-16). Helm 4 switches new releases to
+    server-side apply, and the lab profile without MetalLB/CPI deploys no chart, so the change can't be verified.
 - **Idempotent**: a second run of any stage must report no changes. Use declarative modules, and give
   command tasks `changed_when` guards.
 - **Never commit** `.state/`, `inventory/group_vars/all/vault.yml`, `inventory/group_vars/all/overrides.yml`,
