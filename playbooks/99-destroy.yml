@@ -3,7 +3,7 @@
 #   -e destroy_volumes=true    delete every PVC on the vSphere StorageClass first (vsphere_csi_enabled only;
 #                              local-path volumes live on the node disk and go with the VM)
 #                              (CSI volumes are First Class Disks and survive VM deletion)
-#   -e destroy_bootstrap=true  also remove template, storage policy, tag, roles, folder, SSO users
+#   -e destroy_bootstrap=true  also remove template, storage policy, tag, roles, SSO users, and the folder once empty
 - name: Delete CSI volumes
   hosts: localhost
   gather_facts: false
@@ -104,13 +104,30 @@
             force_remove: true
           loop: "{{ [prov_role, placement_role] + ([csi_role] if vsphere_csi_enabled | bool else []) }}"
 
-        - name: Delete the VM folder (must be empty)
+        # vm_folder may be shared by several clusters, and folder state=absent deletes (or unregisters)
+        # every VM inside it. So the folder only goes when nothing is left in it.
+        - name: List what is left in the VM folder
+          community.vmware.vmware_vm_info:
+            <<: *vc_auth
+            folder: "/{{ vsphere_datacenter }}/vm/{{ vm_folder }}"
+          register: folder_content
+          failed_when: folder_content.failed and 'Failed to find folder' not in folder_content.msg | default('')
+
+        - name: Keep the VM folder, it still holds VMs
+          ansible.builtin.debug:
+            msg: "/{{ vsphere_datacenter }}/vm/{{ vm_folder }} kept: {{ folder_content.virtual_machines | map(attribute='guest_name') | join(', ') }}"
+          when: folder_content.virtual_machines | default([]) | length > 0
+
+        - name: Delete the VM folder (empty)
           vmware.vmware.folder:
             <<: *vc_auth
             datacenter: "{{ vsphere_datacenter }}"
             relative_path: "{{ vm_folder }}"
             folder_type: vm
             state: absent
+          when:
+            - folder_content.virtual_machines is defined
+            - folder_content.virtual_machines | length == 0
 
         # Permissions using the built-in ReadOnly role are not removed with the custom roles.
         - name: Delete the ReadOnly permissions of the service accounts

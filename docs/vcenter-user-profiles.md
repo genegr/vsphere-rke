@@ -71,6 +71,10 @@ plus volume create, attach, online expand, move between nodes and delete.
 Rules behind the layout:
 - **The provisioner is confined to its folder.** Its VM privileges only exist on the `<cluster>` folder, so it
   can't touch other VMs.
+- **Clusters may share a folder** (the same `vm_folder` in each cluster's overrides). Each cluster still has its own
+  accounts, roles, template and OpenTofu state, and `99-destroy.yml` deletes the folder only once it is empty.
+  The confinement is then per folder, not per cluster: each provisioner can also change the other clusters' VMs
+  in it. Give each cluster its own folder when that matters.
 - **Placement is a separate role.** VMs inherit permissions through the resource-pool hierarchy too. A role with
   `VirtualMachine.*` granted on the cluster with propagation would apply to every VM in it, so the cluster only
   gets `Resource.AssignVMToPool`.

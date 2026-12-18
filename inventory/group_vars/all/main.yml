@@ -19,7 +19,7 @@ vsphere_host: ""                               # ESXi host to pin node VMs + tem
 vsphere_resource_pool: ""                      # "" = cluster root resource pool
 vsphere_datastore: datastore1                  # node VM disks
 vsphere_network: VM Network
-vm_folder: "{{ cluster_name }}"                # created under /<dc>/vm
+vm_folder: "{{ cluster_name }}"                # created under /<dc>/vm; clusters may share one (see docs/vcenter-user-profiles.md)
 
 # --- Service accounts (SSO users) and roles --------------------------------------
 prov_user: "svc-{{ cluster_name }}-prov"       # used by OpenTofu only

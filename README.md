@@ -32,7 +32,7 @@ The jump box only needs Docker.
   on the objects they need. The minimum profiles are in
   [docs/vcenter-user-profiles.md](docs/vcenter-user-profiles.md), and `playbooks/vcenter-access.yml` creates
   and verifies them on their own.
-- The VM folder `<cluster>`.
+- The VM folder `<cluster>` (`vm_folder`; several clusters can share one, and `99-destroy.yml` deletes it only when empty).
 - The tag category `<cluster>-k8s-storage` and tag `<cluster>-csi-datastore`, attached to the CSI datastore.
 - The tag-based storage policy `<cluster>-csi-policy`.
 - The template `<cluster>-ubuntu-<codename>-tpl` (e.g. `noble` for 24.04), made from the Ubuntu cloud image OVA. It is never booted, and its vApp
