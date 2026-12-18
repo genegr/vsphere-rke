@@ -72,7 +72,8 @@ Rules behind the layout:
 - **The provisioner is confined to its folder.** Its VM privileges only exist on the `<cluster>` folder, so it
   can't touch other VMs.
 - **Clusters may share a folder** (the same `vm_folder` in each cluster's overrides). Each cluster still has its own
-  accounts, roles, template and OpenTofu state, and `99-destroy.yml` deletes the folder only once it is empty.
+  accounts, roles and OpenTofu state; the Ubuntu template is one per release, shared through the folder.
+  `99-destroy.yml` deletes the folder only once it is empty, and the template only with `destroy_template=true`.
   The confinement is then per folder, not per cluster: each provisioner can also change the other clusters' VMs
   in it. Give each cluster its own folder when that matters.
 - **Placement is a separate role.** VMs inherit permissions through the resource-pool hierarchy too. A role with

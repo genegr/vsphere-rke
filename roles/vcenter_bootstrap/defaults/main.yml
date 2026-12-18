@@ -2,7 +2,8 @@
 # Set -e sso_reset_passwords=true to push the vault passwords to existing SSO accounts
 # (e.g. after rotation or SSO password expiry).
 sso_reset_passwords: false
-# Set -e force_template=true to delete and rebuild the template (existing nodes are unaffected).
+# Set -e force_template=true to delete and rebuild the template, which every cluster of that release in the
+# folder shares (existing nodes are unaffected: tofu ignores changes to the clone source).
 force_template: false
 
 # Least-privilege role definitions. Keep these lists minimal: extend only when a

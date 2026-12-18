@@ -39,7 +39,10 @@ ubuntu_releases:                               # supported versions -> cloud-ima
   "26.04": resolute
 ubuntu_release: "{{ ubuntu_releases[ubuntu_version | string] | default('') }}"
 ubuntu_ova_url: "https://cloud-images.ubuntu.com/{{ ubuntu_release }}/current/{{ ubuntu_release }}-server-cloudimg-amd64.ova"
-template_name: "{{ cluster_name }}-ubuntu-{{ ubuntu_release }}-tpl"
+# One template per release, shared by every cluster in the folder that holds it: it is the plain cloud image,
+# cloud-init configures each node at clone time. The first cluster to need it builds it, with its vm_hw_version
+# (use the lowest one the clusters' hosts support); clones get their own cluster's vm_hw_version.
+template_name: "rke2-ubuntu-{{ ubuntu_release }}-tpl"
 vm_hw_version: 21
 
 # --- Nodes -------------------------------------------------------------------

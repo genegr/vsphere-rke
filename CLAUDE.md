@@ -70,7 +70,8 @@ Lab specifics (jump box, vCenter, SSO domain, datacenter/cluster/datastore names
 `CLAUDE.local.md`; the matching variables are in `inventory/group_vars/all/overrides.yml`. Both are git-ignored.
 - The SSO domain is not necessarily `vsphere.local`: principals are written `DOMAIN.UPPER\user` in permissions and
   `user@domain` for logins.
-- vCenter may be shared with other teams, so everything we create is `{{ cluster_name }}`-prefixed. Don't touch
+- vCenter may be shared with other teams, so everything we create is `{{ cluster_name }}`-prefixed, except the
+  Ubuntu template, one per release (`rke2-ubuntu-<codename>-tpl`) and shared by the clusters in its folder. Don't touch
   objects without that prefix.
 
 ## Known gotchas (all verified)

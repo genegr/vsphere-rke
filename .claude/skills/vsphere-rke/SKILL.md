@@ -54,7 +54,8 @@ ssh <jumpbox> 'cd ~/vsphere-rke && docker compose run --rm -T \
 Long runs (stage 3 takes about 10 min, a full rebuild about 25 min): run them in the background with output to
 `.state/<name>.log`, then `grep -E "fatal|PLAY RECAP" -A8` the log.
 
-**Destructive operations** need explicit user consent each time: `99-destroy.yml` and `force_template=true`, and
+**Destructive operations** need explicit user consent each time: `99-destroy.yml`, `force_template=true` and
+`destroy_template=true` (the template is shared by every cluster of that Ubuntu release), and
 anything touching shared vCenter objects without the `{{ cluster_name }}` prefix or vCenter services (e.g. restarting sps).
 
 ## 3. Debug recipes

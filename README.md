@@ -35,7 +35,8 @@ The jump box only needs Docker.
 - The VM folder `<cluster>` (`vm_folder`; several clusters can share one, and `99-destroy.yml` deletes it only when empty).
 - The tag category `<cluster>-k8s-storage` and tag `<cluster>-csi-datastore`, attached to the CSI datastore.
 - The tag-based storage policy `<cluster>-csi-policy`.
-- The template `<cluster>-ubuntu-<codename>-tpl` (e.g. `noble` for 24.04), made from the Ubuntu cloud image OVA. It is never booted, and its vApp
+- The template `rke2-ubuntu-<codename>-tpl` (e.g. `noble` for 24.04), made from the Ubuntu cloud image OVA, once per release: every cluster
+  of that release in the same folder clones it, and the first one to need it builds it. It is never booted, and its vApp
   options are removed.
 
 **Nodes (stage 2):** `control_plane_count` × `<cluster>-cp-NN` and `worker_count` × `<cluster>-wk-NN`, cloned with
@@ -93,7 +94,7 @@ For unattended runs, put the vault password in `.state/vault-pass` (mode 600) an
 | `playbooks/05-ingress.yml` | MetalLB, Traefik on a LoadBalancer IP | `--tags metallb,traefik`; `-e ingress_smoke_test=true` (whoami through an Ingress) |
 | `playbooks/site.yml` | 01 → 05 (05 only with a `metallb_address_pool`) | — |
 | `playbooks/vcenter-access.yml` | only the SSO users, roles, folder and permissions, then reads the effective privileges back | `--tags verify`; `-e sso_reset_passwords=true` |
-| `playbooks/99-destroy.yml` | `tofu destroy` of the nodes | `-e destroy_volumes=true`, `-e destroy_bootstrap=true` |
+| `playbooks/99-destroy.yml` | `tofu destroy` of the nodes | `-e destroy_volumes=true`, `-e destroy_bootstrap=true`, `-e destroy_template=true` (the shared template) |
 
 Every stage is idempotent, so re-running it is safe and is the normal way to converge.
 

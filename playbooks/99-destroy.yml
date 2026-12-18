@@ -3,7 +3,8 @@
 #   -e destroy_volumes=true    delete every PVC on the vSphere StorageClass first (vsphere_csi_enabled only;
 #                              local-path volumes live on the node disk and go with the VM)
 #                              (CSI volumes are First Class Disks and survive VM deletion)
-#   -e destroy_bootstrap=true  also remove template, storage policy, tag, roles, SSO users, and the folder once empty
+#   -e destroy_bootstrap=true  also remove storage policy, tag, roles, SSO users, and the folder once empty
+#   -e destroy_template=true   also remove the Ubuntu template, which other clusters may share (with destroy_bootstrap)
 - name: Delete CSI volumes
   hosts: localhost
   gather_facts: false
@@ -71,6 +72,7 @@
             folder: "/{{ vsphere_datacenter }}/vm/{{ vm_folder }}"
             name: "{{ template_name }}"
             state: absent
+          when: destroy_template | default(false) | bool
 
         - name: Delete the storage policy
           community.vmware.vmware_vm_storage_policy:
