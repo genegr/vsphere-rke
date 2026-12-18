@@ -46,6 +46,15 @@
       }
   notify: Restart multipathd
 
+- name: Set kernel.apparmor_restrict_unprivileged_unconfined (see defaults)
+  ansible.posix.sysctl:
+    name: kernel.apparmor_restrict_unprivileged_unconfined
+    value: "{{ node_apparmor_restrict_unprivileged_unconfined }}"
+    sysctl_file: /etc/sysctl.d/90-rke2-apparmor.conf
+    sysctl_set: true
+    reload: true
+  when: node_apparmor_restrict_unprivileged_unconfined | string | length > 0
+
 - name: Check whether a reboot is required
   ansible.builtin.stat:
     path: /var/run/reboot-required

@@ -109,6 +109,13 @@ Lab specifics (jump box, vCenter, SSO domain, datacenter/cluster/datastore names
 - **MetalLB 0.16 enables frr-k8s by default** (FRR DaemonSet, ~170 MiB per node, BGP only); `metallb_frrk8s: false`
   keeps the speaker in native mode, which is all L2 needs. L2 ARP replies use the node's own MAC, so the port
   group needs no forged transmits / MAC changes.
+- **Ubuntu 26.04 + containerd ≤ 2.3.7: no signals inside containers.** Ubuntu sets
+  `kernel.apparmor_restrict_unprivileged_unconfined=1`, which makes runc's profile change a stack
+  (`cri-containerd.apparmor.d//&unconfined`); containerd's default profile only allows signals to the plain label,
+  so `kill` inside a container gets EACCES and a fresh MariaDB/PostgreSQL never finishes its first start (dmesg:
+  `apparmor="DENIED" operation="signal" … peer="cri-containerd.apparmor.d//&unconfined"`). Already-initialised
+  databases restart fine, which hides it. `node_prep` sets the sysctl to 0 (`node_apparmor_restrict_unprivileged_unconfined`);
+  set it back to `""` once `rke2_version` bundles containerd 2.3.8+ (RKE2 v1.37.4+, containerd/containerd#14485).
 - **lablabs.rke2 kubeconfig download** reports `changed` on every run. This is the only accepted non-idempotent task.
 - **SSO password expiry** (90 days by default) breaks both service accounts. Rotate with
   `--tags users -e sso_reset_passwords=true`, then re-run stage 4.
