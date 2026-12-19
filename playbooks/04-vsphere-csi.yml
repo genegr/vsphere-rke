@@ -1,7 +1,8 @@
 ---
 # Stage 4 - storage, by storage_backend: vsphere (default): vSphere CPI + CSI + StorageClass +
 # VolumeSnapshotClass, configured with the CSI service account. lvm: TopoLVM on the nodes' LVM thin pool
-# (stage 2), StorageClass + VolumeSnapshotClass, plus a non-default local-path class with local_path_alongside. local-path: local-path-provisioner (node-local hostPath
+# (stage 2), StorageClass + VolumeSnapshotClass, plus a non-default local-path class with local_path_alongside (removed again
+# once it is false: refused while a volume uses it). local-path: local-path-provisioner (node-local hostPath
 # volumes on the root disk, no snapshots).
 - name: Deploy cluster storage
   hosts: localhost
@@ -30,3 +31,9 @@
       when: storage_backend == 'lvm'
     - role: local_path
       when: storage_backend == 'local-path' or (storage_backend == 'lvm' and local_path_alongside | bool)
+  tasks:
+    - name: Remove local-path once every volume has moved to TopoLVM
+      ansible.builtin.include_role:
+        name: local_path
+        tasks_from: remove.yml
+      when: storage_backend == 'lvm' and not (local_path_alongside | bool)

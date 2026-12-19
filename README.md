@@ -140,7 +140,7 @@ The most important:
 | `topolvm_chart_version` / `topolvm_storageclass` / `topolvm_snapshotclass` | `17.4.0` / `topolvm-thin` / `topolvm-thin` | `lvm` only. `topolvm_storageclass_default: true` makes it the default class (and takes the default off an existing `local-path`); `topolvm_overprovision_ratio` `5.0` |
 | `csi_version` / `cpi_chart_version` | `v3.7.4` / `1.36.0` | |
 | `local_path_version` / `local_path_node_path` | `v0.0.39` / `/opt/local-path-provisioner` | `local-path` only; volumes live on the node's root disk |
-| `local_path_alongside` | `false` | with `lvm`: also install local-path, as a non-default class, for volumes still to be moved to TopoLVM |
+| `local_path_alongside` | `false` | with `lvm`: also install local-path, as a non-default class, for volumes still to be moved to TopoLVM. Back to `false` once they are moved and their old volumes deleted: stage 4 then removes local-path-provisioner and its class (refused while a volume or claim still uses it) |
 | `storage_policy_name` / `storageclass_name` | `<cluster>-csi-policy` / `vsphere-csi` | |
 | `rke2_ingress_controller` | `traefik` | RKE2's packaged ingress controller (`ingress-nginx` and `none` also work; stage 5 assumes Traefik) |
 | `metallb_address_pool` | `[]` | **required for stage 5**: free addresses outside the DHCP scope, e.g. `[192.0.2.240-192.0.2.250]`; empty = `site.yml` skips stage 5 |

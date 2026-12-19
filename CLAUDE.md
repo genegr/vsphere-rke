@@ -59,7 +59,7 @@ roles/node_prep                  identity check, apt upgrade, multipath blacklis
 roles/vsphere_cpi_csi            CPI (helm) + CSI (manifest) + StorageClass + VolumeSnapshotClass + smoke test (storage_backend: vsphere)
 roles/lvm_data                   stage 2: VG + thin pool on the empty data disk (storage_backend: lvm)
 roles/topolvm                    TopoLVM chart + StorageClass + VolumeSnapshotClass + snapshot/restore smoke test (lvm)
-roles/local_path                 local-path-provisioner (pinned manifest + sha256) as default class + smoke test (local-path)
+roles/local_path                 local-path-provisioner (pinned manifest + sha256) as default class + smoke test (local-path); remove.yml takes it off an lvm cluster
 roles/metallb                    MetalLB chart (no frr-k8s) + IPAddressPool + L2Advertisement
 roles/traefik                    HelmChartConfig for rke2-traefik (Deployment + LoadBalancer IP) + whoami smoke test
 tofu/nodes                       vsphere_virtual_machine for_each over cp/worker map, cloud-init templates
