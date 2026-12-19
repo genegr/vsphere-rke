@@ -175,6 +175,10 @@ static_ip_offset: 20          # nodes get 192.0.2.20, .21, ... (control plane fi
 - **SSO passwords expire** (default vCenter policy: 90 days). Rotate the vault values and run
   `01-vcenter-bootstrap.yml --tags users -e sso_reset_passwords=true`, then re-run stage 4 to refresh the
   in-cluster secrets.
+- **`virtual disks cannot be shrunk (old: 150 new: 50)`** from `99-destroy.yml`: the vSphere provider checks the
+  configured disk sizes even on destroy. To rebuild a node with a smaller root disk, destroy with the size it has
+  now (`-e cp_disk_gb=150`), then run `site.yml` with the new size in `overrides.yml`. A running VM's disk can
+  only grow.
 - **Docker and the lab DNS**: if the lab resolver lies inside Docker's default bridge
   `172.17.0.0/16`, bridged containers can't resolve names. The toolbox therefore builds and runs with
   host networking. That's why the build uses `docker buildx bake --allow=network.host`; plain
