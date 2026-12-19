@@ -52,10 +52,16 @@ control_plane_names: []                        # explicit VM/node names (one per
 worker_names: []                               # [] = <cluster>-wk-NN
 cp_cpus: 4
 cp_memory_mb: 8192
-cp_disk_gb: 60
+cp_disk_gb: 50                                 # root disk: OS + container images (a single-node lab used 16 GB)
 worker_cpus: 4
 worker_memory_mb: 16384
 worker_disk_gb: 100
+# storage_backend: lvm only: a second disk on every node for the LVM volume group (role lvm_data), so
+# application volumes live off the root disk. Added in place to existing VMs (stage 2); a disk never shrinks.
+data_disk_gb: 50
+lvm_data_vg: data                              # volume group on the data disk
+lvm_data_thinpool: pool0                       # thin pool in it (snapshots need thin volumes)
+lvm_data_thinpool_size: 90%VG                  # the rest of the VG leaves room to grow the pool's metadata
 node_user: rke
 
 # Network: "dhcp" (default) or "static"
@@ -74,12 +80,20 @@ rke2_api_vip: ""                               # "" = first control-plane node I
 rke2_ingress_controller: traefik               # RKE2-packaged Traefik (version follows rke2_version)
 
 # --- Storage backend ----------------------------------------------------------
-# true: vSphere CPI + CSI (CSI SSO account, storage tag/policy, RKE2 with an external cloud provider).
-# false: no vSphere integration in the cluster: RKE2's built-in cloud controller and local-path-provisioner
-# (node-local hostPath volumes). Changing it on an existing cluster means rebuilding the nodes (stage 3 setting).
-vsphere_csi_enabled: true
+# storage_backend chooses how the cluster gets persistent volumes:
+#   vsphere:    vSphere CPI + CSI (CSI SSO account, storage tag/policy, RKE2 with an external cloud provider),
+#               StorageClass + VolumeSnapshotClass on the datastore.
+#   lvm:        a second disk per node (data_disk_gb) holding an LVM thin pool (stage 2, role lvm_data), and
+#               TopoLVM (stage 4): node-local volumes with snapshots, StorageClass + VolumeSnapshotClass.
+#   local-path: local-path-provisioner, node-local hostPath volumes on the root disk; no snapshots.
+# lvm and local-path use no vSphere integration in the cluster (RKE2's built-in cloud controller). Switching
+# to or from vsphere means rebuilding the nodes (stage 3 setting); local-path -> lvm works in place (the data
+# disk is added, existing local-path volumes stay until moved).
+storage_backend: vsphere
+# Derived, kept for the vCenter accounts and stage 3: do not set it, set storage_backend.
+vsphere_csi_enabled: "{{ storage_backend == 'vsphere' }}"
 
-# --- vSphere CPI / CSI (vsphere_csi_enabled: true) ------------------------------
+# --- vSphere CPI / CSI (storage_backend: vsphere) ------------------------------
 cpi_chart_version: 1.36.0                      # latest published vsphere-cpi chart (CPI v1.36 for k8s 1.36)
 cpi_region_tag_category: ""                    # vSphere tag categories for topology; "" = no zones
 cpi_zone_tag_category: ""
@@ -92,13 +106,26 @@ storageclass_name: vsphere-csi
 storageclass_default: true
 storageclass_reclaim_policy: Delete
 storageclass_fstype: ext4
+snapshotclass_name: vsphere-csi                 # VolumeSnapshotClass (CNS snapshots; RKE2 ships the snapshot controller)
 csi_smoke_test: false
 
-# --- local-path-provisioner (vsphere_csi_enabled: false) ---------------------
+# --- local-path-provisioner (storage_backend: local-path) ---------------------
 local_path_version: v0.0.39
 local_path_node_path: /opt/local-path-provisioner   # on the node's root disk (cp_disk_gb / worker_disk_gb)
 local_path_storageclass_default: true
 local_path_smoke_test: false
+
+# --- TopoLVM (storage_backend: lvm) --------------------------------------------
+# Thin volumes on lvm_data_vg/lvm_data_thinpool (role lvm_data). No scheduler extender and no webhook: a node's
+# free space comes from storage capacity tracking, so the chart needs no certificate.
+topolvm_chart_version: 17.4.0                  # app 0.43.0
+topolvm_namespace: topolvm-system
+topolvm_storageclass: topolvm-thin
+topolvm_storageclass_default: true             # also unsets local-path's default flag on a cluster moved from it
+topolvm_fstype: ext4
+topolvm_overprovision_ratio: 5.0               # thin volumes may promise 5x the pool; watch the pool's usage
+topolvm_snapshotclass: topolvm-thin
+lvm_smoke_test: false                          # -e lvm_smoke_test=true: PVC, snapshot, restore round trip
 
 # --- MetalLB / Traefik (stage 5) ---------------------------------------------
 metallb_chart_version: 0.16.1

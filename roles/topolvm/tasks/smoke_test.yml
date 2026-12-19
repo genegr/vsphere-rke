@@ -1,0 +1,151 @@
+---
+# -e lvm_smoke_test=true: the whole path a rollback relies on. A pod writes a file to a thin volume, the
+# volume is snapshotted, a second PVC is restored from the snapshot, and a second pod reads the file back.
+# Everything is deleted at the end unless -e lvm_smoke_keep=true.
+- name: Create the smoke-test PVC
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: v1
+      kind: PersistentVolumeClaim
+      metadata:
+        name: topolvm-smoke
+        namespace: default
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: "{{ topolvm_storageclass }}"
+        resources:
+          requests:
+            storage: 1Gi
+
+- name: Write a file to it from a pod
+  kubernetes.core.k8s:
+    state: present
+    wait: true
+    wait_condition:
+      type: Ready
+      status: "True"
+    wait_timeout: 300
+    definition:
+      apiVersion: v1
+      kind: Pod
+      metadata:
+        name: topolvm-smoke-writer
+        namespace: default
+      spec:
+        containers:
+          - name: writer
+            image: busybox:1.37
+            command: [sh, -c, "echo snapshot-ok > /data/probe && sync && sleep 3600"]
+            readinessProbe:
+              exec:
+                command: [test, -s, /data/probe]
+            volumeMounts:
+              - name: data
+                mountPath: /data
+        volumes:
+          - name: data
+            persistentVolumeClaim:
+              claimName: topolvm-smoke
+
+- name: Snapshot the volume
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: snapshot.storage.k8s.io/v1
+      kind: VolumeSnapshot
+      metadata:
+        name: topolvm-smoke
+        namespace: default
+      spec:
+        volumeSnapshotClassName: "{{ topolvm_snapshotclass }}"
+        source:
+          persistentVolumeClaimName: topolvm-smoke
+
+- name: Wait until the snapshot is ready to use
+  kubernetes.core.k8s_info:
+    api_version: snapshot.storage.k8s.io/v1
+    kind: VolumeSnapshot
+    name: topolvm-smoke
+    namespace: default
+  register: smoke_snap
+  until: >-
+    smoke_snap.resources | length > 0
+    and (smoke_snap.resources[0].status | default({})).readyToUse | default(false) | bool
+  retries: 30
+  delay: 5
+
+- name: Restore a second PVC from the snapshot
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: v1
+      kind: PersistentVolumeClaim
+      metadata:
+        name: topolvm-smoke-restored
+        namespace: default
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: "{{ topolvm_storageclass }}"
+        dataSource:
+          apiGroup: snapshot.storage.k8s.io
+          kind: VolumeSnapshot
+          name: topolvm-smoke
+        resources:
+          requests:
+            storage: 1Gi
+
+- name: Read the file back from the restored volume
+  kubernetes.core.k8s:
+    state: present
+    wait: true
+    wait_condition:
+      type: Ready
+      status: "True"
+    wait_timeout: 300
+    definition:
+      apiVersion: v1
+      kind: Pod
+      metadata:
+        name: topolvm-smoke-reader
+        namespace: default
+      spec:
+        containers:
+          - name: reader
+            image: busybox:1.37
+            command: [sh, -c, "sleep 3600"]
+            readinessProbe:
+              exec:
+                command: [grep, -q, snapshot-ok, /data/probe]
+            volumeMounts:
+              - name: data
+                mountPath: /data
+        volumes:
+          - name: data
+            persistentVolumeClaim:
+              claimName: topolvm-smoke-restored
+
+- name: Thin pool usage
+  ansible.builtin.command: lvs --noheadings -o lv_name,lv_size,data_percent,origin {{ lvm_data_vg }}
+  delegate_to: "{{ groups['k8s_cluster'][0] }}"
+  become: true
+  register: smoke_lvs
+  changed_when: false
+
+- name: Show the result
+  ansible.builtin.debug:
+    msg:
+      - "snapshot {{ smoke_snap.resources[0].status.restoreSize | default('?') }} ready, restored volume holds the file"
+      - "{{ smoke_lvs.stdout_lines }}"
+
+- name: Clean up the smoke test
+  kubernetes.core.k8s:
+    state: absent
+    wait: true
+    definition:
+      - { apiVersion: v1, kind: Pod, metadata: { name: topolvm-smoke-reader, namespace: default } }
+      - { apiVersion: v1, kind: Pod, metadata: { name: topolvm-smoke-writer, namespace: default } }
+      - { apiVersion: v1, kind: PersistentVolumeClaim, metadata: { name: topolvm-smoke-restored, namespace: default } }
+      - { apiVersion: snapshot.storage.k8s.io/v1, kind: VolumeSnapshot, metadata: { name: topolvm-smoke, namespace: default } }
+      - { apiVersion: v1, kind: PersistentVolumeClaim, metadata: { name: topolvm-smoke, namespace: default } }
+  when: not (lvm_smoke_keep | default(false) | bool)

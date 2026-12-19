@@ -158,6 +158,19 @@
         storagepolicyname: "{{ storage_policy_name }}"
         csi.storage.k8s.io/fstype: "{{ storageclass_fstype }}"
 
+# CNS snapshots (feature state block-volume-snapshot, on by default in CSI v3; RKE2 ships the snapshot CRDs and
+# controller). Not yet exercised in the GeCO lab, which runs storage_backend lvm / local-path.
+- name: Create the VolumeSnapshotClass
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: snapshot.storage.k8s.io/v1
+      kind: VolumeSnapshotClass
+      metadata:
+        name: "{{ snapshotclass_name }}"
+      driver: csi.vsphere.vmware.com
+      deletionPolicy: Delete
+
 - name: Smoke test
   ansible.builtin.import_tasks: smoke_test.yml
   when: csi_smoke_test | bool

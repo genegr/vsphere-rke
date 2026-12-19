@@ -1,0 +1,64 @@
+---
+# LVM on the node's data disk (data_disk_gb > 0): a volume group with one thin pool, for an LVM CSI
+# driver (thin volumes can be snapshotted and restored). Idempotent: once the volume group exists it is
+# only checked. Never touches a disk that holds anything: the data disk is the one whole disk of
+# data_disk_gb GiB with no partitions, no filesystem and no LVM signature.
+- name: LVM tools (thin pools need thin-provisioning-tools)
+  ansible.builtin.apt:
+    name: [lvm2, thin-provisioning-tools]
+    state: present
+
+- name: Existing volume groups
+  ansible.builtin.command: vgs --noheadings -o vg_name
+  register: lvm_data_vgs
+  changed_when: false
+
+- name: Find the data disk
+  when: lvm_data_vg not in (lvm_data_vgs.stdout.split())
+  block:
+    - name: Block devices (whole disks with their partitions as children)
+      ansible.builtin.command: lsblk -J -b -o NAME,SIZE,TYPE,FSTYPE
+      register: lvm_data_lsblk
+      changed_when: false
+
+    - name: Candidate disks (whole, data_disk_gb GiB, no partitions, no filesystem or LVM signature)
+      ansible.builtin.set_fact:
+        lvm_data_disks: >-
+          {%- set found = [] -%}
+          {%- for d in (lvm_data_lsblk.stdout | from_json).blockdevices -%}
+          {%- if d.type == 'disk' and (d.size | int) == (data_disk_gb | int) * 1073741824
+                and not d.fstype and not d.children | default([]) -%}
+          {%- set _ = found.append(d.name) -%}
+          {%- endif -%}
+          {%- endfor -%}
+          {{ found }}
+
+    - name: Exactly one empty disk of data_disk_gb must exist
+      ansible.builtin.assert:
+        that: lvm_data_disks | length == 1
+        fail_msg: >-
+          {{ inventory_hostname }}: expected one empty {{ data_disk_gb }} GiB disk for volume group
+          {{ lvm_data_vg }}, found {{ lvm_data_disks }}. Run stage 2 (it adds the disk), or check lsblk.
+        quiet: true
+
+    - name: Volume group {{ lvm_data_vg }} on /dev/{{ lvm_data_disks[0] }}
+      community.general.lvg:
+        vg: "{{ lvm_data_vg }}"
+        pvs: "/dev/{{ lvm_data_disks[0] }}"
+
+- name: Thin pool {{ lvm_data_thinpool }}
+  community.general.lvol:
+    vg: "{{ lvm_data_vg }}"
+    thinpool: "{{ lvm_data_thinpool }}"
+    size: "{{ lvm_data_thinpool_size }}"
+    shrink: false
+    resizefs: false
+
+- name: Report
+  ansible.builtin.command: lvs --noheadings -o lv_name,lv_size,data_percent,metadata_percent {{ lvm_data_vg }}
+  register: lvm_data_lvs
+  changed_when: false
+
+- name: Volume group {{ lvm_data_vg }}
+  ansible.builtin.debug:
+    msg: "{{ lvm_data_lvs.stdout_lines | map('trim') | list }}"

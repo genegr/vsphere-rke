@@ -2,7 +2,7 @@
 # Create/converge ONLY the vCenter access needed by this project (run as the SSO admin):
 #   - SSO users  svc-<cluster>-prov (OpenTofu node provisioning) and svc-<cluster>-csi (CPI/CSI)
 #   - roles      <cluster>-provisioner, <cluster>-placement, <cluster>-csi
-#     (the CSI user and role only with vsphere_csi_enabled)
+#     (the CSI user and role only with storage_backend vsphere)
 #   - the VM folder the provisioner is confined to, and every permission (see docs/vcenter-user-profiles.md)
 # then read the permissions back from vCenter and print them.
 #

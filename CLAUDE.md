@@ -2,8 +2,9 @@
 
 Ubuntu LTS VMs (`ubuntu_version`, 24.04 default) on vSphere (OpenTofu) → RKE2 (Ansible, lablabs.rke2) → vSphere CPI + CSI + SPBM StorageClass
 → MetalLB (L2) + RKE2's Traefik on a LoadBalancer IP.
-`vsphere_csi_enabled: false` swaps stage 4 for local-path-provisioner (no CPI/CSI, no CSI account, RKE2's built-in
-cloud controller); an empty `metallb_address_pool` makes `site.yml` skip stage 5 (Traefik stays on hostPort 80/443).
+`storage_backend` (vsphere | lvm | local-path) chooses stage 4: vSphere CPI + CSI, TopoLVM on an LVM thin pool on a
+second node disk (`data_disk_gb`, VG made by role lvm_data in stage 2; snapshots), or local-path-provisioner. The
+last two have no CPI/CSI account and use RKE2's built-in cloud controller; `vsphere_csi_enabled` is derived, never set; an empty `metallb_address_pool` makes `site.yml` skip stage 5 (Traefik stays on hostPort 80/443).
 Operating and debugging procedures: the `vsphere-rke` skill (`.claude/skills/vsphere-rke/SKILL.md`).
 Human docs: `README.md`.
 
@@ -55,8 +56,10 @@ docs/vcenter-user-profiles.md    minimum vCenter profiles (human-facing matrix)
 roles/vcenter_bootstrap          users, roles (privilege lists in defaults), folder, datastores, storage policy, permissions, template
 roles/nodes                      ssh keypair + tofu apply/destroy + inventory refresh
 roles/node_prep                  identity check, apt upgrade, multipath blacklist, reboot
-roles/vsphere_cpi_csi            CPI (helm) + CSI (manifest) + StorageClass + smoke test (vsphere_csi_enabled)
-roles/local_path                 local-path-provisioner (pinned manifest + sha256) as default class + smoke test
+roles/vsphere_cpi_csi            CPI (helm) + CSI (manifest) + StorageClass + VolumeSnapshotClass + smoke test (storage_backend: vsphere)
+roles/lvm_data                   stage 2: VG + thin pool on the empty data disk (storage_backend: lvm)
+roles/topolvm                    TopoLVM chart + StorageClass + VolumeSnapshotClass + snapshot/restore smoke test (lvm)
+roles/local_path                 local-path-provisioner (pinned manifest + sha256) as default class + smoke test (local-path)
 roles/metallb                    MetalLB chart (no frr-k8s) + IPAddressPool + L2Advertisement
 roles/traefik                    HelmChartConfig for rke2-traefik (Deployment + LoadBalancer IP) + whoami smoke test
 tofu/nodes                       vsphere_virtual_machine for_each over cp/worker map, cloud-init templates

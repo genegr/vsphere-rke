@@ -95,6 +95,18 @@ resource "vsphere_virtual_machine" "node" {
     thin_provisioned = true
   }
 
+  # Optional data disk (data_disk_gb > 0): an LVM volume group for a CSI driver (role lvm_data), so
+  # application volumes live off the root disk. Added in place to an existing VM.
+  dynamic "disk" {
+    for_each = var.data_disk_gb > 0 ? [1] : []
+    content {
+      label            = "disk1"
+      unit_number      = 1
+      size             = var.data_disk_gb
+      thin_provisioned = true
+    }
+  }
+
   clone {
     template_uuid = data.vsphere_virtual_machine.template.id
   }

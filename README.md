@@ -4,10 +4,17 @@ Deploys an **RKE2** Kubernetes cluster on **Ubuntu LTS VMs on vSphere** (24.04 b
 and a StorageClass backed by a tag-based **SPBM storage policy**, plus **MetalLB** (L2) and RKE2's **Traefik** ingress
 controller on a fixed LoadBalancer IP.
 
-A lighter variant (`vsphere_csi_enabled: false`) skips the vSphere integration inside the cluster: RKE2's built-in
-cloud controller, **local-path-provisioner** (node-local hostPath volumes) as the default StorageClass, and no CSI
-account in vCenter. With an empty `metallb_address_pool`, `site.yml` skips stage 5 and RKE2's Traefik stays a
-DaemonSet on host ports 80/443.
+`storage_backend` chooses the cluster storage (stage 4):
+
+| `storage_backend` | Volumes | Snapshots | In vCenter |
+|---|---|---|---|
+| `vsphere` (default) | vSphere CSI, First Class Disks on the SPBM policy's datastore; out-of-tree CPI | VolumeSnapshotClass `vsphere-csi` (not yet exercised in a lab) | CSI account, role, tag, storage policy |
+| `lvm` | **TopoLVM** on an LVM thin pool on a second disk of every node (`data_disk_gb`) | VolumeSnapshotClass `topolvm-thin` (thin snapshots, restore into a new PVC) | nothing beyond the provisioner |
+| `local-path` | **local-path-provisioner**, hostPath directories on the node's root disk | none | nothing beyond the provisioner |
+
+`lvm` and `local-path` use RKE2's built-in cloud controller and create no CSI account. RKE2 ships the snapshot
+CRDs and controller, so a CSI driver with a snapshot class is all that snapshots need. With an empty
+`metallb_address_pool`, `site.yml` skips stage 5 and RKE2's Traefik stays a DaemonSet on host ports 80/443.
 
 Every tool (OpenTofu, Ansible, govc, Helm, kubectl) runs inside one container image built from this repo.
 The jump box only needs Docker.
@@ -17,8 +24,8 @@ The jump box only needs Docker.
  └─ toolbox container ──► stage 1  Ansible   vCenter bootstrap        (SSO admin)
                          ├► stage 2  OpenTofu  node VMs                 (provisioner account)
                          ├► stage 3  Ansible   OS prep + RKE2           (SSH key)
-                         ├► stage 4  Ansible   CPI + CSI + StorageClass (CSI account, stored in-cluster)
-                         │                     or local-path-provisioner (vsphere_csi_enabled: false)
+                         ├► stage 4  Ansible   storage_backend: CPI + CSI + StorageClass (CSI account, in-cluster)
+                         │                     or TopoLVM (lvm) or local-path-provisioner (local-path)
                          └► stage 5  Ansible   MetalLB + Traefik        (kubeconfig)
 ```
 
@@ -26,7 +33,7 @@ The jump box only needs Docker.
 
 **In vCenter (stage 1, run as the SSO administrator):**
 - Two SSO service accounts: `svc-<cluster>-prov`, used by OpenTofu only, and `svc-<cluster>-csi`, used by the
-  in-cluster CPI/CSI only. Without CSI, only the provisioner account and its two roles exist, and the tag and storage
+  in-cluster CPI/CSI only. With `storage_backend` `lvm` or `local-path`, only the provisioner account and its two roles exist, and the tag and storage
   policy below aren't created.
 - Three least-privilege roles: `<cluster>-provisioner`, `<cluster>-placement` and `<cluster>-csi`, granted only
   on the objects they need. The minimum profiles are in
@@ -41,12 +48,19 @@ The jump box only needs Docker.
 
 **Nodes (stage 2):** `control_plane_count` × `<cluster>-cp-NN` and `worker_count` × `<cluster>-wk-NN`, cloned with
 `disk.EnableUUID`, hardware version 21 and cloud-init through guestinfo. DHCP is the default; static IPs are optional.
+With `storage_backend: lvm` each node gets a second disk of `data_disk_gb` (default 50) holding an LVM volume group
+with a thin pool (`data`/`pool0`, role `lvm_data`), for TopoLVM: application volumes off the root disk, with snapshots.
 
 **Cluster (stages 3–5):**
-- RKE2 (lablabs.rke2 role) with an external cloud provider and its packaged Traefik as ingress controller
-  (`rke2_ingress_controller: traefik`; Traefik's version follows `rke2_version`).
-- The vSphere CPI (Helm chart `vsphere-cpi`) and the vSphere CSI driver (upstream vanilla manifest).
-- The StorageClass `vsphere-csi`, the default class, with `storagepolicyname: <cluster>-csi-policy`.
+- RKE2 (lablabs.rke2 role) with its packaged Traefik as ingress controller (`rke2_ingress_controller: traefik`;
+  Traefik's version follows `rke2_version`); an external cloud provider with `vsphere`, the built-in one otherwise.
+- Storage, by `storage_backend`:
+  - `vsphere`: the vSphere CPI (Helm chart `vsphere-cpi`) and CSI driver (upstream vanilla manifest), the default
+    StorageClass `vsphere-csi` with `storagepolicyname: <cluster>-csi-policy`, and the VolumeSnapshotClass `vsphere-csi`;
+  - `lvm`: TopoLVM (Helm chart, namespace `topolvm-system`, no webhook or scheduler extender: storage capacity
+    tracking), the default StorageClass `topolvm-thin` (ext4, WaitForFirstConsumer, expandable) and the
+    VolumeSnapshotClass `topolvm-thin`;
+  - `local-path`: local-path-provisioner and its default StorageClass `local-path`.
 - MetalLB (Helm chart, L2 mode, native speaker without FRR) with the pool `<cluster>-pool` from `metallb_address_pool`.
 - Traefik reconfigured through a `HelmChartConfig`: a Deployment behind a `LoadBalancer` service on `traefik_lb_ip`
   (instead of RKE2's default DaemonSet with host ports 80/443); `traefik` is the default IngressClass.
@@ -88,7 +102,7 @@ For unattended runs, put the vault password in `.state/vault-pass` (mode 600) an
 | Playbook | Does | Useful options |
 |---|---|---|
 | `playbooks/01-vcenter-bootstrap.yml` | SSO users, roles, folder, storage policy, permissions, template | `--tags users,roles,permissions,storage_policy,template`; `-e force_template=true`; `-e sso_reset_passwords=true` |
-| `playbooks/02-nodes.yml` | `tofu apply` for the node VMs, writes `inventory/nodes.generated.yml` | `-e tofu_debug=true` (vSphere SOAP trace for privilege errors) |
+| `playbooks/02-nodes.yml` | `tofu apply` for the node VMs, writes `inventory/nodes.generated.yml`; LVM volume group + thin pool on the data disk | `-e tofu_debug=true` (vSphere SOAP trace for privilege errors) |
 | `playbooks/03-rke2.yml` | apt upgrade, multipath blacklist, RKE2 | — |
 | `playbooks/04-vsphere-csi.yml` | CPI, CSI, StorageClass; or local-path-provisioner | `-e csi_smoke_test=true` / `-e local_path_smoke_test=true` (PVC + pod round trip) |
 | `playbooks/05-ingress.yml` | MetalLB, Traefik on a LoadBalancer IP | `--tags metallb,traefik`; `-e ingress_smoke_test=true` (whoami through an Ingress) |
@@ -116,14 +130,16 @@ The most important:
 | `vsphere_network` | `VM Network` | |
 | `control_plane_count` / `worker_count` | `3` / `2` | the control-plane count must be odd |
 | `control_plane_names` / `worker_names` | `[]` / `[]` | explicit VM/node names, one per node; empty = `<cluster>-cp-NN` / `<cluster>-wk-NN` |
-| `cp_*` / `worker_*` | 4 vCPU, 8/16 GB, 60/100 GB | |
+| `cp_*` / `worker_*` | 4 vCPU, 8/16 GB, 50/100 GB | root disk: OS and container images |
+| `data_disk_gb` | `50` | `lvm` only: second disk on every node for LVM (`lvm_data_vg` `data`, thin pool `lvm_data_thinpool` `pool0` at `90%VG`); `0` = none. Added in place to existing VMs; the role refuses a disk that holds anything |
 | `network_mode` | `dhcp` | `static` uses `static_cidr`, `static_ip_offset`, `static_gateway`, `dns_servers` |
 | `ubuntu_version` | `"24.04"` | node OS: a key of `ubuntu_releases` (`"24.04"`, `"26.04"`). Applies to new nodes; existing ones must be rebuilt |
 | `rke2_version` | `v1.36.5+rke2r1` | any RKE2 release tag; raising it on a running cluster is a rolling upgrade |
 | `rke2_api_vip` | `""` | empty means the first server's IP; set a free IP for keepalived HA |
-| `vsphere_csi_enabled` | `true` | `false`: no CPI/CSI/CSI account; local-path-provisioner instead. Fixed at install (stage 3) |
+| `storage_backend` | `vsphere` | `vsphere`, `lvm` or `local-path` (table at the top). `vsphere` vs the others is fixed at install (stage 3 sets the cloud controller); `lvm` needs `data_disk_gb` > 0. `vsphere_csi_enabled` is derived from it: don't set it |
+| `topolvm_chart_version` / `topolvm_storageclass` / `topolvm_snapshotclass` | `17.4.0` / `topolvm-thin` / `topolvm-thin` | `lvm` only. `topolvm_storageclass_default: true` makes it the default class (and takes the default off an existing `local-path`); `topolvm_overprovision_ratio` `5.0` |
 | `csi_version` / `cpi_chart_version` | `v3.7.4` / `1.36.0` | |
-| `local_path_version` / `local_path_node_path` | `v0.0.39` / `/opt/local-path-provisioner` | used without CSI; volumes live on the node's root disk |
+| `local_path_version` / `local_path_node_path` | `v0.0.39` / `/opt/local-path-provisioner` | `local-path` only; volumes live on the node's root disk |
 | `storage_policy_name` / `storageclass_name` | `<cluster>-csi-policy` / `vsphere-csi` | |
 | `rke2_ingress_controller` | `traefik` | RKE2's packaged ingress controller (`ingress-nginx` and `none` also work; stage 5 assumes Traefik) |
 | `metallb_address_pool` | `[]` | **required for stage 5**: free addresses outside the DHCP scope, e.g. `[192.0.2.240-192.0.2.250]`; empty = `site.yml` skips stage 5 |

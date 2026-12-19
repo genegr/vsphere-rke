@@ -8,7 +8,7 @@ only needed once, to create them (`playbooks/vcenter-access.yml`, or stage 1 of 
 | `svc-<cluster>-prov` | OpenTofu (stage 2) | create, configure, power and delete the node VMs |
 | `svc-<cluster>-csi` | vSphere CSI driver and CPI, in-cluster | create/attach/expand/delete volumes, discover nodes |
 
-With `vsphere_csi_enabled: false` the CSI user, the `<cluster>-csi` role and every `csi` grant below are not created.
+With `storage_backend` `lvm` or `local-path` the CSI user, the `<cluster>-csi` role and every `csi` grant below are not created.
 
 Verified on vCenter 8.0.3 with vSphere provider 2.17.1, vSphere CSI v3.7.4 and CPI 1.36: VM create/destroy,
 plus volume create, attach, online expand, move between nodes and delete.
