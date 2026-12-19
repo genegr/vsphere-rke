@@ -112,7 +112,10 @@ csi_smoke_test: false
 # --- local-path-provisioner (storage_backend: local-path) ---------------------
 local_path_version: v0.0.39
 local_path_node_path: /opt/local-path-provisioner   # on the node's root disk (cp_disk_gb / worker_disk_gb)
-local_path_storageclass_default: true
+local_path_storageclass_default: "{{ storage_backend == 'local-path' }}"
+# With lvm, also install local-path as a second, non-default class: a cluster that has volumes on local-path
+# (moved from it, or a rehearsal of that move) keeps the class while its volumes are moved to TopoLVM.
+local_path_alongside: false
 local_path_smoke_test: false
 
 # --- TopoLVM (storage_backend: lvm) --------------------------------------------

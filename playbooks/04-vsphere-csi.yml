@@ -1,7 +1,7 @@
 ---
 # Stage 4 - storage, by storage_backend: vsphere (default): vSphere CPI + CSI + StorageClass +
 # VolumeSnapshotClass, configured with the CSI service account. lvm: TopoLVM on the nodes' LVM thin pool
-# (stage 2), StorageClass + VolumeSnapshotClass. local-path: local-path-provisioner (node-local hostPath
+# (stage 2), StorageClass + VolumeSnapshotClass, plus a non-default local-path class with local_path_alongside. local-path: local-path-provisioner (node-local hostPath
 # volumes on the root disk, no snapshots).
 - name: Deploy cluster storage
   hosts: localhost
@@ -29,4 +29,4 @@
     - role: topolvm
       when: storage_backend == 'lvm'
     - role: local_path
-      when: storage_backend == 'local-path'
+      when: storage_backend == 'local-path' or (storage_backend == 'lvm' and local_path_alongside | bool)

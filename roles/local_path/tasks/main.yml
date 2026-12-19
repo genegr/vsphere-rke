@@ -1,6 +1,6 @@
 ---
 # Rancher local-path-provisioner: node-local hostPath volumes under local_path_node_path, used when
-# storage_backend is local-path. The pinned upstream manifest is applied with three changes made in memory:
+# storage_backend is local-path (default class), or lvm with local_path_alongside (non-default). The pinned upstream manifest is applied with three changes made in memory:
 # node path, default-class annotation, and a pinned helper-pod image (upstream uses busybox:latest).
 - name: Ensure the manifest cache directory exists
   ansible.builtin.file:
