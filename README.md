@@ -103,7 +103,7 @@ For unattended runs, put the vault password in `.state/vault-pass` (mode 600) an
 |---|---|---|
 | `playbooks/01-vcenter-bootstrap.yml` | SSO users, roles, folder, storage policy, permissions, template | `--tags users,roles,permissions,storage_policy,template`; `-e force_template=true`; `-e sso_reset_passwords=true` |
 | `playbooks/02-nodes.yml` | `tofu apply` for the node VMs, writes `inventory/nodes.generated.yml`; LVM volume group + thin pool on the data disk | `-e tofu_debug=true` (vSphere SOAP trace for privilege errors) |
-| `playbooks/03-rke2.yml` | apt upgrade, multipath blacklist, RKE2 | — |
+| `playbooks/03-rke2.yml` | apt upgrade, multipath blacklist, extra CAs, RKE2 (and its `registries.yaml`) | — |
 | `playbooks/04-vsphere-csi.yml` | CPI, CSI, StorageClass; or local-path-provisioner | `-e csi_smoke_test=true` / `-e local_path_smoke_test=true` (PVC + pod round trip) |
 | `playbooks/05-ingress.yml` | MetalLB, Traefik on a LoadBalancer IP | `--tags metallb,traefik`; `-e ingress_smoke_test=true` (whoami through an Ingress) |
 | `playbooks/site.yml` | 01 → 05 (05 only with a `metallb_address_pool`) | — |
@@ -143,6 +143,8 @@ The most important:
 | `local_path_alongside` | `false` | with `lvm`: also install local-path, as a non-default class, for volumes still to be moved to TopoLVM. Back to `false` once they are moved and their old volumes deleted: stage 4 then removes local-path-provisioner and its class (refused while a volume or claim still uses it) |
 | `storage_policy_name` / `storageclass_name` | `<cluster>-csi-policy` / `vsphere-csi` | |
 | `rke2_ingress_controller` | `traefik` | RKE2's packaged ingress controller (`ingress-nginx` and `none` also work; stage 5 assumes Traefik) |
+| `node_extra_ca_certs` | `[]` | names of private CAs the nodes trust: `.state/ca/<name>.crt` (git-ignored), installed into the system store by stage 3 |
+| `rke2_custom_registry_configs` | `[]` | the RKE2 role's `registries.yaml` `configs` (TLS CA per registry host): see "Private registry" below |
 | `metallb_address_pool` | `[]` | **required for stage 5**: free addresses outside the DHCP scope, e.g. `[192.0.2.240-192.0.2.250]`; empty = `site.yml` skips stage 5 |
 | `traefik_lb_ip` | `""` | Traefik's fixed IP from the pool; empty lets MetalLB pick |
 | `metallb_chart_version` / `metallb_frrk8s` | `0.16.1` / `false` | frr-k8s is only needed for BGP |
@@ -156,6 +158,17 @@ network_mode: static
 static_cidr: 192.0.2.0/24
 static_ip_offset: 20          # nodes get 192.0.2.20, .21, ... (control plane first)
 ```
+
+Private registry (an in-house CA the image pulls must trust):
+```yaml
+node_extra_ca_certs: [my-ca]          # .state/ca/my-ca.crt, the CA's public certificate
+rke2_custom_registry_configs:
+  - endpoint: registry.example.com:5050
+    config: {tls: {ca_file: /usr/local/share/ca-certificates/my-ca.crt}}
+```
+Then `playbooks/03-rke2.yml`. A changed `registries.yaml` restarts the RKE2 service on the node: a few
+seconds without an API server; running pods carry on. Pull credentials stay in Kubernetes
+(`imagePullSecrets`), not here.
 
 ## Troubleshooting
 - **`Unrecognized capability ... namespace = http://www.vmware.com/storage/tag`** when creating the storage policy:
