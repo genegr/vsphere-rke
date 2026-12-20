@@ -1,0 +1,89 @@
+---
+# TopoLVM: CSI driver for node-local LVM thin volumes on the volume group stage 2 made on the data disk
+# (role lvm_data). Thin volumes can be snapshotted and restored (VolumeSnapshotClass below; RKE2 ships the
+# snapshot CRDs and controller). Single node or several, each node uses its own pool; storage capacity
+# tracking tells the scheduler where space is, so neither the scheduler extender nor the pod webhook (and
+# its certificate) is needed.
+- name: Namespace
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: "{{ topolvm_namespace }}"
+
+- name: Install the TopoLVM chart
+  kubernetes.core.helm:
+    name: topolvm
+    chart_repo_url: https://topolvm.github.io/topolvm
+    chart_ref: topolvm
+    chart_version: "{{ topolvm_chart_version }}"
+    release_namespace: "{{ topolvm_namespace }}"
+    wait: true
+    timeout: 10m                     # kubernetes.core 7 removed helm's wait_timeout
+    values:
+      lvmd:
+        managed: true
+        deviceClasses:
+          - name: thin
+            volume-group: "{{ lvm_data_vg }}"
+            default: true
+            type: thin
+            thin-pool:
+              name: "{{ lvm_data_thinpool }}"
+              overprovision-ratio: "{{ topolvm_overprovision_ratio | float }}"
+      storageClasses:
+        - name: "{{ topolvm_storageclass }}"
+          storageClass:
+            fsType: "{{ topolvm_fstype }}"
+            reclaimPolicy: Delete
+            isDefaultClass: "{{ topolvm_storageclass_default | bool }}"
+            volumeBindingMode: WaitForFirstConsumer
+            allowVolumeExpansion: true
+      webhook:
+        certManager: false
+        podMutatingWebhook:
+          enabled: false
+      scheduler:
+        enabled: false
+      controller:
+        replicaCount: "{{ [groups['k8s_cluster'] | default(['x']) | length, 2] | min | int }}"
+      snapshot:
+        enabled: true
+
+- name: VolumeSnapshotClass
+  kubernetes.core.k8s:
+    state: present
+    definition:
+      apiVersion: snapshot.storage.k8s.io/v1
+      kind: VolumeSnapshotClass
+      metadata:
+        name: "{{ topolvm_snapshotclass }}"
+      driver: topolvm.io
+      deletionPolicy: Delete
+
+# A cluster moved from local-path keeps that class (its volumes stay until moved), but only one class may be
+# the default.
+- name: Existing local-path StorageClass
+  kubernetes.core.k8s_info:
+    api_version: storage.k8s.io/v1
+    kind: StorageClass
+    name: local-path
+  register: topolvm_local_path_sc
+
+- name: Only TopoLVM is the default class
+  kubernetes.core.k8s:
+    state: patched
+    api_version: storage.k8s.io/v1
+    kind: StorageClass
+    name: local-path
+    definition:
+      metadata:
+        annotations:
+          storageclass.kubernetes.io/is-default-class: "false"
+  when: topolvm_storageclass_default | bool and topolvm_local_path_sc.resources | length > 0
+
+- name: Smoke test
+  ansible.builtin.import_tasks: smoke_test.yml
+  when: lvm_smoke_test | bool

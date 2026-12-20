@@ -1,0 +1,37 @@
+---
+# Remove local-path-provisioner from a cluster that has moved to another class (storage_backend lvm without
+# local_path_alongside): every object of the pinned manifest, the StorageClass included. Refuses while a volume
+# or a claim still uses the class: move them first (geco-deploy move-app-storage.yml), then delete the old
+# volumes, which needs the provisioner still running (it removes their directories). Its directory on the node
+# (local_path_node_path) is left, empty. Nothing to do on a cluster that never had it.
+- name: Volumes and claims still on local-path
+  kubernetes.core.k8s_info:
+    kind: "{{ item }}"
+  loop: [PersistentVolume, PersistentVolumeClaim]
+  register: lp_users
+
+- name: Nothing may still use local-path
+  vars:
+    lp_left: >-
+      {{ lp_users.results | map(attribute='resources') | flatten
+         | selectattr('spec.storageClassName', 'defined') | selectattr('spec.storageClassName', 'equalto', 'local-path')
+         | map(attribute='metadata.name') | list }}
+  ansible.builtin.assert:
+    that: lp_left | length == 0
+    fail_msg: >-
+      local-path still holds {{ lp_left | join(', ') }}: move or delete them first, or set
+      local_path_alongside: true to keep the class.
+    quiet: true
+
+- name: Pinned manifest
+  ansible.builtin.import_tasks: manifest.yml
+
+- name: Remove local-path-provisioner
+  kubernetes.core.k8s:
+    state: absent
+    definition: "{{ item }}"
+    wait: true
+    wait_timeout: 300
+  loop: "{{ local_path_docs | reverse | list }}"
+  loop_control:
+    label: "{{ item.kind }}/{{ item.metadata.name }}"

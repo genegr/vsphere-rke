@@ -1,25 +1,9 @@
 ---
 # Rancher local-path-provisioner: node-local hostPath volumes under local_path_node_path, used when
-# vsphere_csi_enabled is false. The pinned upstream manifest is applied with three changes made in memory:
+# storage_backend is local-path (default class), or lvm with local_path_alongside (non-default). The pinned upstream manifest is applied with three changes made in memory:
 # node path, default-class annotation, and a pinned helper-pod image (upstream uses busybox:latest).
-- name: Ensure the manifest cache directory exists
-  ansible.builtin.file:
-    path: "{{ state_dir }}/manifests"
-    state: directory
-    mode: "0755"
-
-- name: Download the local-path-provisioner manifest
-  ansible.builtin.get_url:
-    url: "https://raw.githubusercontent.com/rancher/local-path-provisioner/{{ local_path_version }}/deploy/local-path-storage.yaml"
-    dest: "{{ state_dir }}/manifests/local-path-storage-{{ local_path_version }}.yaml"
-    checksum: "sha256:{{ local_path_manifest_sha256[local_path_version] }}"
-    mode: "0644"
-
-- name: Load the local-path-provisioner manifest
-  ansible.builtin.set_fact:
-    local_path_docs: >-
-      {{ lookup('ansible.builtin.file', state_dir ~ '/manifests/local-path-storage-' ~ local_path_version ~ '.yaml')
-         | ansible.builtin.from_yaml_all | select | list }}
+- name: Pinned manifest
+  ansible.builtin.import_tasks: manifest.yml
 
 - name: Deploy local-path-provisioner
   vars:

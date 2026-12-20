@@ -4,6 +4,17 @@
   hosts: localhost
   gather_facts: false
   tags: [nodes]
+  pre_tasks:
+    - name: Check storage_backend (it decides the data disk)
+      ansible.builtin.assert:
+        that:
+          - storage_backend in ['vsphere', 'lvm', 'local-path']
+          - (vsphere_csi_enabled | bool) == (storage_backend == 'vsphere')
+        fail_msg: >-
+          storage_backend must be vsphere, lvm or local-path (got {{ storage_backend }}), and vsphere_csi_enabled
+          is derived from it: remove vsphere_csi_enabled from overrides.yml and set storage_backend instead
+          (false -> local-path, true -> vsphere).
+        quiet: true
   roles:
     - role: nodes
 
@@ -22,3 +33,11 @@
       register: cloud_init_status
       # rc 2 = finished with recoverable warnings (e.g. deprecated keys)
       failed_when: cloud_init_status.rc not in [0, 2]
+
+- name: LVM volume group on the data disk
+  hosts: k8s_cluster
+  gather_facts: true
+  tags: [nodes, lvm_data]
+  roles:
+    - role: lvm_data
+      when: storage_backend == 'lvm'

@@ -1,6 +1,9 @@
 ---
-# Stage 4 - storage. vsphere_csi_enabled (default): vSphere CPI + CSI + StorageClass, configured with the
-# CSI service account. Otherwise: local-path-provisioner (node-local hostPath volumes) as the default class.
+# Stage 4 - storage, by storage_backend: vsphere (default): vSphere CPI + CSI + StorageClass +
+# VolumeSnapshotClass, configured with the CSI service account. lvm: TopoLVM on the nodes' LVM thin pool
+# (stage 2), StorageClass + VolumeSnapshotClass, plus a non-default local-path class with local_path_alongside (removed again
+# once it is false: refused while a volume uses it). local-path: local-path-provisioner (node-local hostPath
+# volumes on the root disk, no snapshots).
 - name: Deploy cluster storage
   hosts: localhost
   gather_facts: false
@@ -10,8 +13,27 @@
       kubeconfig: "{{ state_dir }}/kubeconfig"
     kubernetes.core.helm:
       kubeconfig: "{{ state_dir }}/kubeconfig"
+  pre_tasks:
+    - name: Check storage_backend
+      ansible.builtin.assert:
+        that:
+          - storage_backend in ['vsphere', 'lvm', 'local-path']
+          - (vsphere_csi_enabled | bool) == (storage_backend == 'vsphere')
+        fail_msg: >-
+          storage_backend must be vsphere, lvm or local-path (got {{ storage_backend }}), and vsphere_csi_enabled
+          is derived from it: remove vsphere_csi_enabled from overrides.yml and set storage_backend instead
+          (false -> local-path, true -> vsphere).
+        quiet: true
   roles:
     - role: vsphere_cpi_csi
-      when: vsphere_csi_enabled | bool
+      when: storage_backend == 'vsphere'
+    - role: topolvm
+      when: storage_backend == 'lvm'
     - role: local_path
-      when: not (vsphere_csi_enabled | bool)
+      when: storage_backend == 'local-path' or (storage_backend == 'lvm' and local_path_alongside | bool)
+  tasks:
+    - name: Remove local-path once every volume has moved to TopoLVM
+      ansible.builtin.include_role:
+        name: local_path
+        tasks_from: remove.yml
+      when: storage_backend == 'lvm' and not (local_path_alongside | bool)

@@ -50,6 +50,7 @@
       worker_cpus: "{{ worker_cpus }}"
       worker_memory_mb: "{{ worker_memory_mb }}"
       worker_disk_gb: "{{ worker_disk_gb }}"
+      data_disk_gb: "{{ data_disk_gb if storage_backend == 'lvm' else 0 }}"
       node_user: "{{ node_user }}"
       ssh_public_key: "{{ node_ssh_key.public_key }}"
       network_mode: "{{ network_mode }}"

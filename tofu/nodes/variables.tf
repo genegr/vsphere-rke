@@ -80,6 +80,10 @@ variable "cp_disk_gb" { type = number }
 variable "worker_cpus" { type = number }
 variable "worker_memory_mb" { type = number }
 variable "worker_disk_gb" { type = number }
+variable "data_disk_gb" {
+  type    = number
+  default = 0
+}
 
 variable "node_user" { type = string }
 variable "ssh_public_key" { type = string }

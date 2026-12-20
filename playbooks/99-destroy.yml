@@ -1,7 +1,7 @@
 ---
 # Teardown. Default: delete the node VMs (OpenTofu destroy, provisioner account).
-#   -e destroy_volumes=true    delete every PVC on the vSphere StorageClass first (vsphere_csi_enabled only;
-#                              local-path volumes live on the node disk and go with the VM)
+#   -e destroy_volumes=true    delete every PVC on the vSphere StorageClass first (storage_backend vsphere only;
+#                              local-path and TopoLVM volumes live on the node disks and go with the VM)
 #                              (CSI volumes are First Class Disks and survive VM deletion)
 #   -e destroy_bootstrap=true  also remove storage policy, tag, roles, SSO users, and the folder once empty
 #   -e destroy_template=true   also remove the Ubuntu template, which other clusters may share (with destroy_bootstrap)
