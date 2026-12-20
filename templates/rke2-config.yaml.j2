@@ -1,0 +1,181 @@
+{#
+  RKE2 config.yaml: lablabs.rke2 1.55.0's templates/config.yaml.j2 (docker/requirements.yml),
+  set through rke2_config (inventory/group_vars/k8s_cluster.yml), with ONE change: no `server:`
+  line on a single-node cluster. Upstream writes it whenever RKE2 is already running, so a
+  re-run of stage 3 points the only node at itself, and at its next start RKE2 may ask its own,
+  not yet listening, supervisor port to validate its configuration. Re-check this copy when
+  the role's version changes.
+#}
+{% if active_server is defined and groups[rke2_cluster_group_name] | length > 1 %}
+{% if rke2_api_private_ip is defined %}
+server: https://{{ rke2_api_private_ip | ansible.utils.ipwrap }}:{{ rke2_api_private_port }}
+{% else %}
+server: https://{{ rke2_api_ip | ansible.utils.ipwrap }}:9345
+{% endif %}
+{% endif %}
+{% if rke2_bind_address is defined %}
+bind-address: {{ rke2_bind_address }}
+{% endif %}
+{% if rke2_agent_token is defined %}
+agent-token: {{ rke2_agent_token }}
+{% endif %}
+token: {{ rke2_token }}
+data-dir: {{ rke2_data_path }}
+{% if inventory_hostname in groups[rke2_servers_group_name] %}
+cni: {{ rke2_cni }}
+tls-san:
+  - cluster.local
+  - {{ rke2_api_ip }}
+{% for san in rke2_additional_sans %}
+  - {{ san }}
+{% endfor %}
+{% endif %}
+{% if rke2_cluster_domain is defined %}
+cluster-domain: {{ rke2_cluster_domain }}
+{% endif %}
+{% if ( combined_node_taints is defined and combined_node_taints|length > 0) %}
+node-taint:
+{% for taint in combined_node_taints %}
+  - {{ taint }}
+{% endfor %}
+{% endif %}
+{% if rke2_disable and ( inventory_hostname|string() in groups[rke2_servers_group_name] ) %}
+disable: {{ rke2_disable }}
+{% endif %}
+{% if rke2_kube_apiserver_args is defined and inventory_hostname in groups[rke2_servers_group_name] %}
+kube-apiserver-arg: {{ rke2_kube_apiserver_args}}
+{% endif %}
+{% if ( k8s_node_label is defined ) %}
+node-label:
+{% for label in k8s_node_label %}
+  - {{ label }}
+{% endfor %}
+{% endif %}
+snapshotter: {{ rke2_snapshotter }}
+{% if rke2_etcd_snapshot_schedule is defined %}
+etcd-snapshot-schedule-cron: "{{ rke2_etcd_snapshot_schedule }}"
+{% endif %}
+{% if rke2_etcd_snapshot_s3_options is defined %}
+etcd-s3: true
+{% if rke2_etcd_snapshot_s3_options.s3_endpoint is defined %}
+etcd-s3-endpoint: {{ rke2_etcd_snapshot_s3_options.s3_endpoint }}
+{% endif %}
+{% if rke2_etcd_snapshot_s3_options.endpoint_ca is defined %}
+etcd-s3-endpoint-ca: {{ rke2_etcd_snapshot_s3_options.endpoint_ca }}
+{% endif %}
+{% if rke2_etcd_snapshot_s3_options.skip_ssl_verify is defined %}
+etcd-s3-skip-ssl-verify: {{ rke2_etcd_snapshot_s3_options.skip_ssl_verify }}
+{% endif %}
+{% if rke2_etcd_snapshot_s3_options.access_key is defined %}
+etcd-s3-access-key: {{ rke2_etcd_snapshot_s3_options.access_key }}
+{% endif %}
+{% if rke2_etcd_snapshot_s3_options.secret_key is defined %}
+etcd-s3-secret-key: {{ rke2_etcd_snapshot_s3_options.secret_key }}
+{% endif %}
+{% if rke2_etcd_snapshot_s3_options.bucket is defined %}
+etcd-s3-bucket: {{ rke2_etcd_snapshot_s3_options.bucket }}
+{% endif %}
+{% if rke2_etcd_snapshot_s3_options.region is defined %}
+etcd-s3-region: {{ rke2_etcd_snapshot_s3_options.region }}
+{% endif %}
+{% if rke2_etcd_snapshot_s3_options.folder is defined %}
+etcd-s3-folder: {{ rke2_etcd_snapshot_s3_options.folder }}
+{% endif %}
+{% if rke2_etcd_snapshot_s3_options.proxy is defined %}
+etcd-s3-proxy: {{ rke2_etcd_snapshot_s3_options.proxy }}
+{% endif %}
+{% if rke2_etcd_snapshot_s3_options.insecure is defined %}
+etcd-s3-insecure: {{ rke2_etcd_snapshot_s3_options.insecure }}
+{% endif %}
+{% if rke2_etcd_snapshot_s3_options.timeout is defined %}
+etcd-s3-timeout: {{ rke2_etcd_snapshot_s3_options.timeout }}
+{% endif %}
+{% if rke2_etcd_snapshot_s3_options.s3_retention is defined %}
+etcd-s3-retention: {{ rke2_etcd_snapshot_s3_options.s3_retention | default(5) }}
+{% endif %}
+{% endif %}
+node-name: {{ rke2_node_name }}
+{% if ( disable_kube_proxy | bool ) %}
+disable-kube-proxy: true
+{% endif %}
+{% if 'cis' in rke2_cis_profile %}
+profile: {{ rke2_cis_profile }}
+{%endif%}
+{% if rke2_server_options is defined and inventory_hostname in groups[rke2_servers_group_name] %}
+{% for option in rke2_server_options %}
+{% if option is mapping %}
+{% for key, value in option.items() %}
+{{ key }}: {{ value }}
+{% endfor %}
+{% else %}
+{{ option }}
+{% endif %}
+{% endfor %}
+{% endif %}
+{% if rke2_agent_options is defined and inventory_hostname in groups[rke2_agents_group_name] | default([]) %}
+{% for option in rke2_agent_options %}
+{% if option is mapping %}
+{% for key, value in option.items() %}
+{{ key }}: {{ value }}
+{% endfor %}
+{% else %}
+{{ option }}
+{% endif %}
+{% endfor %}
+{% endif %}
+{% if ( rke2_kube_controller_manager_arg is defined ) %}
+kube-controller-manager-arg:
+{% for argument in rke2_kube_controller_manager_arg %}
+  - {{ argument }}
+{% endfor %}
+{% endif %}
+{% if ( rke2_kube_scheduler_arg is defined ) %}
+kube-scheduler-arg:
+{% for argument in rke2_kube_scheduler_arg %}
+  - {{ argument }}
+{% endfor %}
+{% endif %}
+{% if (rke2_debug | bool ) %}
+debug: true
+{% endif %}
+{% if ( rke2_kubelet_arg is defined ) %}
+kubelet-arg:
+{% for argument in rke2_kubelet_arg %}
+  - {{ argument }}
+{% endfor %}
+{% endif %}
+{% if ( rke2_kube_proxy_arg is defined ) %}
+kube-proxy-arg:
+{% for argument in rke2_kube_proxy_arg %}
+  - {{ argument }}
+{% endfor %}
+{% endif %}
+{% if ( rke2_kube_proxy_extra_mount is defined ) %}
+kube-proxy-extra-mount:
+{% for mount in rke2_kube_proxy_extra_mount %}
+  - {{ mount }}
+{% endfor %}
+{% endif %}
+{% if (rke2_disable_cloud_controller | bool ) %}
+{% if rke2_type == 'server' %}
+disable-cloud-controller: true
+{% endif %}
+{% if rke2_cloud_provider_name != false %}
+cloud-provider-name: "{{ rke2_cloud_provider_name }}"
+{% endif %}
+{% endif %}
+cluster-cidr: "{% for network in rke2_cluster_cidr %}{{ network }}{% if not loop['last'] %},{% endif %}{% endfor %}"
+service-cidr: "{% for network in rke2_service_cidr %}{{ network }}{% if not loop['last'] %},{% endif %}{% endfor %}"
+{% if (rke2_selinux | bool ) %}
+selinux: true
+{% endif %}
+{% if rke2_type == 'server' %}
+{% if rke2_ingress_controller is string %}
+ingress-controller: {{ rke2_ingress_controller }}
+{% elif rke2_ingress_controller is sequence %}
+ingress-controller:
+{% for item in rke2_ingress_controller %}
+  - {{ item }}
+{% endfor %}
+{% endif %}
+{% endif %}

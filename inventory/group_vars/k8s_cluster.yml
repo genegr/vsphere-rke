@@ -21,6 +21,10 @@ rke2_additional_sans: "{{ groups['rke2_servers'] | map('extract', hostvars, 'ans
 rke2_disable_cloud_controller: "{{ vsphere_csi_enabled | bool }}"
 rke2_cloud_provider_name: external
 
+# Our copy of the role's config template: no `server:` line on a single-node cluster
+# (templates/rke2-config.yaml.j2 says why).
+rke2_config: "{{ playbook_dir }}/../templates/rke2-config.yaml.j2"
+
 rke2_download_kubeconf: true
 rke2_download_kubeconf_path: "{{ state_dir }}"
 rke2_download_kubeconf_file_name: kubeconfig
