@@ -18,10 +18,9 @@
 
 - name: Storage tag category
   vars:
-    storage_category_id: >-
-      {{ storage_category_info.tag_category_info
-         | selectattr('category_name', 'equalto', storage_tag_category)
-         | map(attribute='category_id') | first | default('') }}
+    storage_categories: "{{ storage_category_info.tag_category_info | selectattr('category_name', 'equalto', storage_tag_category) }}"
+    storage_category_ids: "{{ storage_categories | map(attribute='category_id') | list }}"
+    storage_category_id: "{{ storage_category_ids | first | default('') }}"
     storage_category_types: [urn:vim25:Datastore, urn:vim25:StoragePod]
   block:
     - name: Open a vCenter REST session

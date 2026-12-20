@@ -21,17 +21,20 @@
       register: lvm_data_lsblk
       changed_when: false
 
+    - name: Start the candidate list
+      ansible.builtin.set_fact:
+        lvm_data_disks: []
+
     - name: Candidate disks (whole, data_disk_gb GiB, no partitions, no filesystem or LVM signature)
       ansible.builtin.set_fact:
-        lvm_data_disks: >-
-          {%- set found = [] -%}
-          {%- for d in (lvm_data_lsblk.stdout | from_json).blockdevices -%}
-          {%- if d.type == 'disk' and (d.size | int) == (data_disk_gb | int) * 1073741824
-                and not d.fstype and not d.children | default([]) -%}
-          {%- set _ = found.append(d.name) -%}
-          {%- endif -%}
-          {%- endfor -%}
-          {{ found }}
+        lvm_data_disks: "{{ lvm_data_disks + [item.name] }}"
+      loop: "{{ (lvm_data_lsblk.stdout | from_json).blockdevices }}"
+      loop_control: {label: "{{ item.name }}"}
+      when:
+        - item.type == 'disk'
+        - item.size | int == data_disk_gb | int * 1073741824
+        - not item.fstype
+        - item.children | default([]) | length == 0
 
     - name: Exactly one empty disk of data_disk_gb must exist
       ansible.builtin.assert:

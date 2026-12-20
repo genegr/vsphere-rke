@@ -14,4 +14,8 @@ traefik_values:
   service:
     spec:
       type: LoadBalancer
-    annotations: "{{ {'metallb.io/loadBalancerIPs': traefik_lb_ip} if traefik_lb_ip | length > 0 else {} }}"
+    annotations: "{{ traefik_lb_annotations if traefik_lb_ip | length > 0 else {} }}"
+
+# MetalLB gives the Service the fixed address traefik_lb_ip, when one is set.
+traefik_lb_annotations:
+  metallb.io/loadBalancerIPs: "{{ traefik_lb_ip }}"
