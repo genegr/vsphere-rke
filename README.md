@@ -170,6 +170,11 @@ Then `playbooks/03-rke2.yml`. A changed `registries.yaml` restarts the RKE2 serv
 seconds without an API server; running pods carry on. Pull credentials stay in Kubernetes
 (`imagePullSecrets`), not here.
 
+The RKE2 `config.yaml` comes from [templates/rke2-config.yaml.j2](templates/rke2-config.yaml.j2), a copy of the
+lablabs.rke2 template (`rke2_config`) that leaves out the `server:` line on a single-node cluster: upstream
+adds it on every re-run of stage 3 once RKE2 is running, pointing the only node at itself. Re-check the copy
+when the role's version in `docker/requirements.yml` changes.
+
 ## Troubleshooting
 - **`Unrecognized capability ... namespace = http://www.vmware.com/storage/tag`** when creating the storage policy:
   vCenter's storage policy service (sps) only offers tag categories whose associable types are stored as
