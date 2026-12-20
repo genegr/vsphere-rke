@@ -12,10 +12,9 @@
 
 - name: Nothing may still use local-path
   vars:
-    lp_left: >-
-      {{ lp_users.results | map(attribute='resources') | flatten
-         | selectattr('spec.storageClassName', 'defined') | selectattr('spec.storageClassName', 'equalto', 'local-path')
-         | map(attribute='metadata.name') | list }}
+    lp_all: "{{ lp_users.results | map(attribute='resources') | flatten }}"
+    lp_classed: "{{ lp_all | selectattr('spec.storageClassName', 'defined') }}"
+    lp_left: "{{ lp_classed | selectattr('spec.storageClassName', 'equalto', 'local-path') | map(attribute='metadata.name') | list }}"
   ansible.builtin.assert:
     that: lp_left | length == 0
     fail_msg: >-

@@ -16,6 +16,6 @@
 
 - name: Load the local-path-provisioner manifest
   ansible.builtin.set_fact:
-    local_path_docs: >-
-      {{ lookup('ansible.builtin.file', state_dir ~ '/manifests/local-path-storage-' ~ local_path_version ~ '.yaml')
-         | ansible.builtin.from_yaml_all | select | list }}
+    local_path_docs: "{{ lookup('ansible.builtin.file', local_path_manifest_file) | ansible.builtin.from_yaml_all | select | list }}"
+  vars:
+    local_path_manifest_file: "{{ state_dir }}/manifests/local-path-storage-{{ local_path_version }}.yaml"

@@ -26,8 +26,9 @@
         name: "{{ item.metadata.name }}"
         namespace: "{{ item.metadata.namespace }}"
         wait: true
-      loop: "{{ all_pvcs.resources | default([]) | selectattr('spec.storageClassName', 'defined')
-                | selectattr('spec.storageClassName', 'equalto', storageclass_name) | list }}"
+      vars:
+        classed_pvcs: "{{ all_pvcs.resources | default([]) | selectattr('spec.storageClassName', 'defined') }}"
+      loop: "{{ classed_pvcs | selectattr('spec.storageClassName', 'equalto', storageclass_name) | list }}"
       loop_control:
         label: "{{ item.metadata.namespace }}/{{ item.metadata.name }}"
       when: destroy_volumes | default(false) | bool and vsphere_csi_enabled | bool
@@ -104,7 +105,7 @@
             local_role_name: "{{ item }}"
             state: absent
             force_remove: true
-          loop: "{{ [prov_role, placement_role] + ([csi_role] if vsphere_csi_enabled | bool else []) }}"
+          loop: "{{ [prov_role, placement_role, csi_role] if vsphere_csi_enabled | bool else [prov_role, placement_role] }}"
 
         # vm_folder may be shared by several clusters, and folder state=absent deletes (or unregisters)
         # every VM inside it. So the folder only goes when nothing is left in it.
@@ -140,11 +141,13 @@
             object_type: "{{ item.type }}"
             object_name: "{{ item.name }}"
             state: absent
-          loop: >-
-            {{ [{'user': prov_user, 'type': 'Datacenter', 'name': vsphere_datacenter}]
-               + ([{'user': csi_user, 'type': 'Datacenter', 'name': vsphere_datacenter},
-                   {'user': csi_user, 'type': compute_type, 'name': compute_name}] if vsphere_csi_enabled | bool else []) }}
+          loop: "{{ prov_readonly + csi_readonly if vsphere_csi_enabled | bool else prov_readonly }}"
           vars:
+            prov_readonly:
+              - {user: "{{ prov_user }}", type: Datacenter, name: "{{ vsphere_datacenter }}"}
+            csi_readonly:
+              - {user: "{{ csi_user }}", type: Datacenter, name: "{{ vsphere_datacenter }}"}
+              - {user: "{{ csi_user }}", type: "{{ compute_type }}", name: "{{ compute_name }}"}
             # cluster, or the standalone host's ComputeResource (see roles/vcenter_bootstrap/vars/main.yml)
             compute_type: "{{ 'ClusterComputeResource' if vsphere_cluster | length > 0 else 'ComputeResource' }}"
             compute_name: "{{ vsphere_cluster if vsphere_cluster | length > 0 else vsphere_host }}"
@@ -157,7 +160,7 @@
             GOVC_USERNAME: "{{ vcenter_admin_username }}"
             GOVC_PASSWORD: "{{ vcenter_admin_password }}"
             GOVC_INSECURE: "{{ (not vcenter_validate_certs) | ternary('1', '0') }}"
-          loop: "{{ [prov_user] + ([csi_user] if vsphere_csi_enabled | bool else []) }}"
+          loop: "{{ [prov_user, csi_user] if vsphere_csi_enabled | bool else [prov_user] }}"
           register: sso_rm
           changed_when: sso_rm.rc == 0
           failed_when: sso_rm.rc != 0 and 'not found' not in sso_rm.stderr

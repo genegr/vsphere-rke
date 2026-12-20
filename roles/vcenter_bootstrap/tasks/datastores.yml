@@ -18,11 +18,30 @@
   register: datastore_info
   when: csi_datastore_moid.startswith('group-p')
 
-- name: Build the list of CSI datastores
+- name: The CSI datastore is a single datastore
   ansible.builtin.set_fact:
-    csi_datastore_list: >-
-      {{ [csi_datastore] if not csi_datastore_moid.startswith('group-p')
-         else datastore_info.datastores
-              | selectattr('datastore_cluster', 'defined')
-              | selectattr('datastore_cluster', 'equalto', csi_datastore)
-              | map(attribute='name') | list }}
+    csi_datastore_list: ["{{ csi_datastore }}"]
+  when: not csi_datastore_moid.startswith('group-p')
+
+- name: The CSI datastore is a cluster, use its members
+  ansible.builtin.set_fact:
+    csi_datastore_list: "{{ csi_members | map(attribute='name') | list }}"
+  vars:
+    csi_members: "{{ datastore_info.datastores | selectattr('datastore_cluster', 'defined') | selectattr('datastore_cluster', 'equalto', csi_datastore) }}"
+  when: csi_datastore_moid.startswith('group-p')
+
+- name: Start the CSI account's datastore permissions
+  ansible.builtin.set_fact:
+    csi_datastore_permissions: []
+
+- name: The CSI account's permission on each CSI datastore
+  ansible.builtin.set_fact:
+    csi_datastore_permissions: "{{ csi_datastore_permissions + [csi_grant] }}"
+  vars:
+    csi_grant:
+      principal: "{{ csi_principal }}"
+      role: "{{ csi_role }}"
+      object_type: Datastore
+      object_name: "{{ item }}"
+      propagate: false
+  loop: "{{ csi_datastore_list }}"

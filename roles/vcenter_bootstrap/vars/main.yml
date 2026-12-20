@@ -12,11 +12,15 @@ vcenter_admin_lookup_args:
   vcenter_validate_certs: "{{ vcenter_validate_certs }}"
 
 # The CSI account exists only with vsphere_csi_enabled (least privilege: no unused accounts).
-sso_service_accounts: >-
-  {{ [{'name': prov_user, 'password': prov_password,
-       'description': cluster_name ~ ': OpenTofu node provisioning'}]
-     + ([{'name': csi_user, 'password': csi_password,
-          'description': cluster_name ~ ': vSphere CPI/CSI'}] if vsphere_csi_enabled | bool else []) }}
+prov_account:
+  name: "{{ prov_user }}"
+  password: "{{ prov_password }}"
+  description: "{{ cluster_name }}: OpenTofu node provisioning"
+csi_account:
+  name: "{{ csi_user }}"
+  password: "{{ csi_password }}"
+  description: "{{ cluster_name }}: vSphere CPI/CSI"
+sso_service_accounts: "{{ [prov_account, csi_account] if vsphere_csi_enabled | bool else [prov_account] }}"
 
 prov_principal: "{{ sso_domain | upper }}\\{{ prov_user }}"
 csi_principal: "{{ sso_domain | upper }}\\{{ csi_user }}"
@@ -24,14 +28,13 @@ csi_principal: "{{ sso_domain | upper }}\\{{ csi_user }}"
 # The compute object the nodes run on: the cluster, or for a standalone host its ComputeResource
 # (named after the host). The host's root resource pool is a child of the ComputeResource and a
 # sibling of the HostSystem, so a grant on the HostSystem would not reach it.
-compute_object: >-
-  {{ {'object_type': 'ClusterComputeResource', 'object_name': vsphere_cluster}
-     if vsphere_cluster | length > 0 else
-     {'object_type': 'ComputeResource', 'object_name': vsphere_host} }}
+cluster_object: {object_type: ClusterComputeResource, object_name: "{{ vsphere_cluster }}"}
+host_object: {object_type: ComputeResource, object_name: "{{ vsphere_host }}"}
+compute_object: "{{ cluster_object if vsphere_cluster | length > 0 else host_object }}"
 
-placement_object: >-
-  {{ {'object_type': 'ResourcePool', 'object_name': vsphere_resource_pool}
-     if vsphere_resource_pool | length > 0 else compute_object }}
+# Where the VMs are placed: the resource pool if one is set, else the compute object.
+resource_pool_object: {object_type: ResourcePool, object_name: "{{ vsphere_resource_pool }}"}
+placement_object: "{{ resource_pool_object if vsphere_resource_pool | length > 0 else compute_object }}"
 
 # Permission matrix (rationale: .claude/skills/vsphere-rke/references/privileges.md)
 prov_permissions:
@@ -41,16 +44,13 @@ prov_permissions:
   - "{{ {'principal': prov_principal, 'role': placement_role, 'propagate': true} | combine(placement_object) }}"
   - {principal: "{{ prov_principal }}", role: ReadOnly,          object_type: Datacenter, object_name: "{{ vsphere_datacenter }}", propagate: false}
 
-csi_permissions: >-
-  {{
-    [
-      {'principal': csi_principal,  'role': csi_role,       'object_type': 'Folder',     'object_name': 'rootFolder',       'propagate': false},
-      {'principal': csi_principal,  'role': 'ReadOnly',     'object_type': 'Datacenter', 'object_name': vsphere_datacenter, 'propagate': false},
-      {'principal': csi_principal,  'role': 'ReadOnly',     'propagate': true} | combine(compute_object),
-      {'principal': csi_principal,  'role': csi_role,       'object_type': 'Folder',     'object_name': vm_folder,          'propagate': true},
-    ]
-    + (csi_datastore_list | default([csi_datastore]) | map('community.general.dict_kv', 'object_name')
-       | map('combine', {'principal': csi_principal, 'role': csi_role, 'object_type': 'Datastore', 'propagate': false}) | list)
-  }}
+csi_fixed_permissions:
+  - {principal: "{{ csi_principal }}", role: "{{ csi_role }}", object_type: Folder, object_name: rootFolder, propagate: false}
+  - {principal: "{{ csi_principal }}", role: ReadOnly, object_type: Datacenter, object_name: "{{ vsphere_datacenter }}", propagate: false}
+  - "{{ {'principal': csi_principal, 'role': 'ReadOnly', 'propagate': true} | combine(compute_object) }}"
+  - {principal: "{{ csi_principal }}", role: "{{ csi_role }}", object_type: Folder, object_name: "{{ vm_folder }}", propagate: true}
+
+# One per CSI datastore: csi_datastore_permissions is built by tasks/datastores.yml.
+csi_permissions: "{{ csi_fixed_permissions + csi_datastore_permissions }}"
 
 vcenter_permissions: "{{ prov_permissions + (csi_permissions if vsphere_csi_enabled | bool else []) }}"

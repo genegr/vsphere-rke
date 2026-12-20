@@ -35,6 +35,11 @@ Human docs: `README.md`.
   can't be taken yet, say why and record it here.
   - **Held back:** Helm stays on the latest 3.x (user decision, 2026-12-16). Helm 4 switches new releases to
     server-side apply, and the lab profile without MetalLB/CPI deploys no chart, so the change can't be verified.
+- **Simple Jinja.** A person reading a task must see what it does: one idea per expression (a lookup, one or
+  two filters, or one `if … else`); past that, add tasks. Build lists with a `set_fact` loop (start it, add one
+  item per iteration with task `vars:`), never a `{% for %}`/`append` inside an expression; write data as YAML
+  in `vars:` instead of Jinja dict literals (keep a `{key: value}` expression only where the key is a variable);
+  split long conditions into named task vars. Check a rewrite by rendering old and new on the same inputs.
 - **Idempotent**: a second run of any stage must report no changes. Use declarative modules, and give
   command tasks `changed_when` guards.
 - **Never commit** `.state/`, `inventory/group_vars/all/vault.yml`, `inventory/group_vars/all/overrides.yml`,

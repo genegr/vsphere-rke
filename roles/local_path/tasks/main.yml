@@ -9,20 +9,23 @@
   vars:
     lp_configmap: "{{ local_path_docs | selectattr('kind', 'equalto', 'ConfigMap') | first }}"
     lp_storageclass: "{{ local_path_docs | selectattr('kind', 'equalto', 'StorageClass') | first }}"
-    lp_configmap_patched: >-
-      {{ lp_configmap | combine({'data': {
-           'config.json': local_path_config | to_nice_json,
-           'helperPod.yaml': lp_configmap.data['helperPod.yaml']
-                             | regex_replace('image: docker.io/library/busybox[ \t]*$', 'image: ' ~ local_path_helper_image, multiline=true)
-         } }, recursive=True) }}
-    lp_storageclass_patched: >-
-      {{ lp_storageclass | combine({'metadata': {'annotations': {
-           'storageclass.kubernetes.io/is-default-class': local_path_storageclass_default | bool | lower } } }, recursive=True) }}
+    lp_others: "{{ local_path_docs | reject('equalto', lp_configmap) | reject('equalto', lp_storageclass) | list }}"
+    lp_configmap_changes:
+      data:
+        config.json: "{{ local_path_config | to_nice_json }}"
+        helperPod.yaml: >-
+          {{ lp_configmap.data['helperPod.yaml']
+             | regex_replace('image: docker.io/library/busybox[ \t]*$', 'image: ' ~ local_path_helper_image, multiline=true) }}
+    lp_storageclass_changes:
+      metadata:
+        annotations:
+          storageclass.kubernetes.io/is-default-class: "{{ local_path_storageclass_default | bool | lower }}"
+    lp_patched:
+      - "{{ lp_configmap | combine(lp_configmap_changes, recursive=True) }}"
+      - "{{ lp_storageclass | combine(lp_storageclass_changes, recursive=True) }}"
   kubernetes.core.k8s:
     state: present
-    definition: >-
-      {{ local_path_docs | reject('equalto', lp_configmap) | reject('equalto', lp_storageclass) | list
-         + [lp_configmap_patched, lp_storageclass_patched] }}
+    definition: "{{ lp_others + lp_patched }}"  # noqa: jinja[invalid] (lint mocks lp_others as a string)
     apply: true
     server_side_apply:
       field_manager: vsphere-rke

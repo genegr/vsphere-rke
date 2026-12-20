@@ -97,20 +97,23 @@
 # RKE2 labels control-plane nodes "true"; the upstream affinity uses "Exists", so no patch is needed.
 - name: Load the vSphere CSI manifest
   ansible.builtin.set_fact:
-    csi_manifest_docs: >-
-      {{ lookup('ansible.builtin.file', state_dir ~ '/manifests/vsphere-csi-driver-' ~ csi_version ~ '.yaml')
-         | ansible.builtin.from_yaml_all | select | list }}
+    csi_manifest_docs: "{{ lookup('ansible.builtin.file', csi_manifest_file) | ansible.builtin.from_yaml_all | select | list }}"
+  vars:
+    csi_manifest_file: "{{ state_dir }}/manifests/vsphere-csi-driver-{{ csi_version }}.yaml"
 
 - name: Deploy the vSphere CSI driver
   vars:
-    csi_controller: >-
-      {{ csi_manifest_docs | selectattr('kind', 'equalto', 'Deployment')
-         | selectattr('metadata.name', 'equalto', 'vsphere-csi-controller') | first }}
+    csi_deployments: "{{ csi_manifest_docs | selectattr('kind', 'equalto', 'Deployment') }}"
+    csi_controller: "{{ csi_deployments | selectattr('metadata.name', 'equalto', 'vsphere-csi-controller') | first }}"
+    csi_others: "{{ csi_manifest_docs | reject('equalto', csi_controller) | list }}"
+    csi_controller_changes:
+      spec:
+        replicas: "{{ [control_plane_count | int, 3] | min }}"
+    csi_patched:
+      - "{{ csi_controller | combine(csi_controller_changes, recursive=True) }}"
   kubernetes.core.k8s:
     state: present
-    definition: >-
-      {{ csi_manifest_docs | reject('equalto', csi_controller) | list
-         + [csi_controller | combine({'spec': {'replicas': [control_plane_count | int, 3] | min}}, recursive=True)] }}
+    definition: "{{ csi_others + csi_patched }}"  # noqa: jinja[invalid] (lint mocks csi_others as a string)
     apply: true
     server_side_apply:
       field_manager: vsphere-rke
