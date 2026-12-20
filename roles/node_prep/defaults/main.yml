@@ -12,3 +12,8 @@ node_packages:
 # retires itself when rke2_version is bumped: stage 3 then removes it and the node keeps Ubuntu's default from its
 # next reboot. Set true/false to force it either way.
 node_apparmor_signal_workaround: "{{ (rke2_version | regex_replace('^v([0-9.]+).*$', '\\1')) is version('1.37.4', '<') }}"
+# Private CAs the node trusts (system store: containerd, curl, apt), e.g. the CA of an in-house registry.
+# Each name is a PEM certificate on the toolbox side, .state/ca/<name>.crt (git-ignored), installed as
+# /usr/local/share/ca-certificates/<name>.crt. Point registries.yaml at that path for a registry
+# (rke2_custom_registry_configs, README "Private registry"). Removing a name from the list leaves its file.
+node_extra_ca_certs: []

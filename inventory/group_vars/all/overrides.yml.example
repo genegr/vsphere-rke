@@ -23,3 +23,10 @@ dns_search: [example.com]
 # MetalLB L2 pool (outside the DHCP scope) and Traefik's fixed IP from it
 metallb_address_pool: [192.0.2.240-192.0.2.250]
 traefik_lb_ip: 192.0.2.240
+
+# A private registry signed by an in-house CA: the CA in .state/ca/<name>.crt, trusted by the node,
+# and registries.yaml pointing at it (README "Private registry").
+# node_extra_ca_certs: [my-ca]
+# rke2_custom_registry_configs:
+#   - endpoint: registry.example.com:5050
+#     config: {tls: {ca_file: /usr/local/share/ca-certificates/my-ca.crt}}

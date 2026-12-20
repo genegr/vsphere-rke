@@ -64,6 +64,19 @@
     reload: false
   when: not node_apparmor_signal_workaround | bool
 
+# containerd and RKE2 read the system store when they start: stage 3's RKE2 role restarts them when
+# registries.yaml changes, which is how a new registry CA takes effect.
+- name: Install the extra CA certificates
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../.state/ca/{{ item }}.crt"
+    dest: "/usr/local/share/ca-certificates/{{ item }}.crt"
+    mode: "0644"
+  loop: "{{ node_extra_ca_certs }}"
+  notify: Update the CA store
+
+- name: Apply the CA store now (RKE2 may restart right after)
+  ansible.builtin.meta: flush_handlers
+
 - name: Check whether a reboot is required
   ansible.builtin.stat:
     path: /var/run/reboot-required
