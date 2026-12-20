@@ -1,0 +1,60 @@
+---
+# Rancher local-path-provisioner: node-local hostPath volumes under local_path_node_path, used when
+# vsphere_csi_enabled is false. The pinned upstream manifest is applied with three changes made in memory:
+# node path, default-class annotation, and a pinned helper-pod image (upstream uses busybox:latest).
+- name: Ensure the manifest cache directory exists
+  ansible.builtin.file:
+    path: "{{ state_dir }}/manifests"
+    state: directory
+    mode: "0755"
+
+- name: Download the local-path-provisioner manifest
+  ansible.builtin.get_url:
+    url: "https://raw.githubusercontent.com/rancher/local-path-provisioner/{{ local_path_version }}/deploy/local-path-storage.yaml"
+    dest: "{{ state_dir }}/manifests/local-path-storage-{{ local_path_version }}.yaml"
+    checksum: "sha256:{{ local_path_manifest_sha256[local_path_version] }}"
+    mode: "0644"
+
+- name: Load the local-path-provisioner manifest
+  ansible.builtin.set_fact:
+    local_path_docs: >-
+      {{ lookup('ansible.builtin.file', state_dir ~ '/manifests/local-path-storage-' ~ local_path_version ~ '.yaml')
+         | ansible.builtin.from_yaml_all | select | list }}
+
+- name: Deploy local-path-provisioner
+  vars:
+    lp_configmap: "{{ local_path_docs | selectattr('kind', 'equalto', 'ConfigMap') | first }}"
+    lp_storageclass: "{{ local_path_docs | selectattr('kind', 'equalto', 'StorageClass') | first }}"
+    lp_configmap_patched: >-
+      {{ lp_configmap | combine({'data': {
+           'config.json': local_path_config | to_nice_json,
+           'helperPod.yaml': lp_configmap.data['helperPod.yaml']
+                             | regex_replace('image: docker.io/library/busybox[ \t]*$', 'image: ' ~ local_path_helper_image, multiline=true)
+         } }, recursive=True) }}
+    lp_storageclass_patched: >-
+      {{ lp_storageclass | combine({'metadata': {'annotations': {
+           'storageclass.kubernetes.io/is-default-class': local_path_storageclass_default | bool | lower } } }, recursive=True) }}
+  kubernetes.core.k8s:
+    state: present
+    definition: >-
+      {{ local_path_docs | reject('equalto', lp_configmap) | reject('equalto', lp_storageclass) | list
+         + [lp_configmap_patched, lp_storageclass_patched] }}
+    apply: true
+    server_side_apply:
+      field_manager: vsphere-rke
+
+- name: Wait for local-path-provisioner
+  kubernetes.core.k8s_info:
+    kind: Deployment
+    name: local-path-provisioner
+    namespace: local-path-storage
+  register: lp_deploy
+  until: >-
+    lp_deploy.resources | length > 0 and
+    (lp_deploy.resources[0].status.availableReplicas | default(0) | int) == 1
+  retries: 30
+  delay: 10
+
+- name: Smoke test
+  ansible.builtin.import_tasks: smoke_test.yml
+  when: local_path_smoke_test | bool

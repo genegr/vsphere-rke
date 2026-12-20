@@ -15,8 +15,10 @@ rke2_ha_mode_keepalived: true
 rke2_api_ip: "{{ rke2_api_vip if rke2_api_vip | length > 0 else hostvars[groups['rke2_servers'][0]]['ansible_host'] }}"
 rke2_additional_sans: "{{ groups['rke2_servers'] | map('extract', hostvars, 'ansible_host') | list }}"
 
-# Out-of-tree vSphere CPI owns node initialisation (deployed in stage 4).
-rke2_disable_cloud_controller: true
+# With vsphere_csi_enabled the out-of-tree vSphere CPI owns node initialisation (deployed in stage 4);
+# without it RKE2's built-in cloud controller initialises the nodes. Fixed at install time: switching
+# it on an existing cluster means rebuilding the nodes.
+rke2_disable_cloud_controller: "{{ vsphere_csi_enabled | bool }}"
 rke2_cloud_provider_name: external
 
 rke2_download_kubeconf: true

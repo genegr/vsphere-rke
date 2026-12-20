@@ -42,6 +42,8 @@
       cluster_name: "{{ cluster_name }}"
       control_plane_count: "{{ control_plane_count }}"
       worker_count: "{{ worker_count }}"
+      control_plane_names: "{{ control_plane_names }}"
+      worker_names: "{{ worker_names }}"
       cp_cpus: "{{ cp_cpus }}"
       cp_memory_mb: "{{ cp_memory_mb }}"
       cp_disk_gb: "{{ cp_disk_gb }}"

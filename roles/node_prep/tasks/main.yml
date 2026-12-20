@@ -2,6 +2,21 @@
 - name: Check that the inventory still matches the VMs
   ansible.builtin.import_tasks: identity.yml
 
+# Nodes are never rebuilt for a template change (tofu ignores clone changes), so a new ubuntu_version
+# only applies to new nodes. Stop instead of mixing releases silently.
+- name: Check that the node runs the configured Ubuntu release
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.distribution == 'Ubuntu'
+      - ansible_facts.distribution_version is version(ubuntu_version | string, '>=')
+      - ansible_facts.distribution_release == ubuntu_release
+    fail_msg: >-
+      {{ inventory_hostname }} runs {{ ansible_facts.distribution }} {{ ansible_facts.distribution_version }}
+      ({{ ansible_facts.distribution_release }}) but ubuntu_version is {{ ubuntu_version }} ({{ ubuntu_release }}).
+      Existing nodes keep the release they were cloned with: rebuild them (99-destroy.yml, then stages 2-4)
+      or set ubuntu_version back.
+    quiet: true
+
 - name: Upgrade OS packages
   ansible.builtin.apt:
     update_cache: true
@@ -30,6 +45,24 @@
           }
       }
   notify: Restart multipathd
+
+# See node_apparmor_signal_workaround in defaults: on while rke2_version bundles containerd <= 2.3.7.
+- name: Allow signals inside containers (AppArmor workaround for containerd <= 2.3.7)
+  ansible.posix.sysctl:
+    name: kernel.apparmor_restrict_unprivileged_unconfined
+    value: "0"
+    sysctl_file: /etc/sysctl.d/90-rke2-apparmor.conf
+    sysctl_set: true
+    reload: true
+  when: node_apparmor_signal_workaround | bool
+
+- name: Remove the AppArmor workaround (RKE2 bundles a fixed containerd)
+  ansible.posix.sysctl:
+    name: kernel.apparmor_restrict_unprivileged_unconfined
+    sysctl_file: /etc/sysctl.d/90-rke2-apparmor.conf
+    state: absent
+    reload: false
+  when: not node_apparmor_signal_workaround | bool
 
 - name: Check whether a reboot is required
   ansible.builtin.stat:

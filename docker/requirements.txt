@@ -1,8 +1,8 @@
-ansible-core==2.21.5
+ansible-core==2.22.1
 # vSphere: pyVmomi + vSphere Automation SDK (tags, SPBM) used by community.vmware / vmware.vmware
-vcf-sdk==9.1.1.0
-pyvmomi==9.1.1.0
-kubernetes==37.0.1
-netaddr
-passlib
-jmespath
+vcf-sdk==9.1.2.0
+pyvmomi==9.1.2.0
+kubernetes==37.0.3
+netaddr==1.3.0
+passlib==1.9.6
+jmespath==1.1.0

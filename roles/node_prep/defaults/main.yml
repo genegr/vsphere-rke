@@ -5,3 +5,10 @@ node_packages:
   - open-vm-tools
   - multipath-tools
   - nfs-common
+# Ubuntu 26.04 sets kernel.apparmor_restrict_unprivileged_unconfined=1. Under it, the profile RKE2's containerd
+# (up to 2.3.7) applies to containers denies signals between processes of the same container, so a first-start
+# MariaDB or PostgreSQL never finishes initialising (containerd/containerd#14485). containerd 2.3.8, bundled from
+# RKE2 v1.37.4, fixes the profile. So the workaround (the sysctl at 0) applies only below that RKE2 version, and
+# retires itself when rke2_version is bumped: stage 3 then removes it and the node keeps Ubuntu's default from its
+# next reboot. Set true/false to force it either way.
+node_apparmor_signal_workaround: "{{ (rke2_version | regex_replace('^v([0-9.]+).*$', '\\1')) is version('1.37.4', '<') }}"

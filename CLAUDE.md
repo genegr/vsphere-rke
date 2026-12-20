@@ -1,7 +1,9 @@
 # vsphere-rke
 
-Ubuntu 24.04 VMs on vSphere (OpenTofu) → RKE2 (Ansible, lablabs.rke2) → vSphere CPI + CSI + SPBM StorageClass
+Ubuntu LTS VMs (`ubuntu_version`, 24.04 default) on vSphere (OpenTofu) → RKE2 (Ansible, lablabs.rke2) → vSphere CPI + CSI + SPBM StorageClass
 → MetalLB (L2) + RKE2's Traefik on a LoadBalancer IP.
+`vsphere_csi_enabled: false` swaps stage 4 for local-path-provisioner (no CPI/CSI, no CSI account, RKE2's built-in
+cloud controller); an empty `metallb_address_pool` makes `site.yml` skip stage 5 (Traefik stays on hostPort 80/443).
 Operating and debugging procedures: the `vsphere-rke` skill (`.claude/skills/vsphere-rke/SKILL.md`).
 Human docs: `README.md`.
 
@@ -24,6 +26,14 @@ Human docs: `README.md`.
 - **Secrets never on a command line.** `community.general.terraform` echoes the full `-var` list on failure, so
   pass secrets as `TF_VAR_*` through `environment:`. Use `no_log: true` on tasks that carry passwords.
 - **Pin every version**: Dockerfile ARGs, `docker/requirements.{txt,yml}`, `tofu/nodes/versions.tf`, `group_vars`.
+- **Tofu and Ansible stay on their latest stable releases.** Before a deploy, an image rebuild or a change to the
+  toolbox, check upstream for the latest stable versions of: OpenTofu (`TOFU_VERSION`), the tofu providers
+  (`tofu/nodes/versions.tf`, then refresh `.terraform.lock.hcl`), ansible-core and the Python libs it uses
+  (`requirements.txt`), and every collection/role in `requirements.yml` (lablabs.rke2 included). Bump the pins,
+  rebuild, and re-verify (second run `changed=0`, smoke tests). Read the changelog before a major bump. If a major
+  can't be taken yet, say why and record it here.
+  - **Held back:** Helm stays on the latest 3.x (user decision, 2026-12-16). Helm 4 switches new releases to
+    server-side apply, and the lab profile without MetalLB/CPI deploys no chart, so the change can't be verified.
 - **Idempotent**: a second run of any stage must report no changes. Use declarative modules, and give
   command tasks `changed_when` guards.
 - **Never commit** `.state/`, `inventory/group_vars/all/vault.yml`, `inventory/group_vars/all/overrides.yml`,
@@ -45,7 +55,8 @@ docs/vcenter-user-profiles.md    minimum vCenter profiles (human-facing matrix)
 roles/vcenter_bootstrap          users, roles (privilege lists in defaults), folder, datastores, storage policy, permissions, template
 roles/nodes                      ssh keypair + tofu apply/destroy + inventory refresh
 roles/node_prep                  identity check, apt upgrade, multipath blacklist, reboot
-roles/vsphere_cpi_csi            CPI (helm) + CSI (manifest) + StorageClass + smoke test
+roles/vsphere_cpi_csi            CPI (helm) + CSI (manifest) + StorageClass + smoke test (vsphere_csi_enabled)
+roles/local_path                 local-path-provisioner (pinned manifest + sha256) as default class + smoke test
 roles/metallb                    MetalLB chart (no frr-k8s) + IPAddressPool + L2Advertisement
 roles/traefik                    HelmChartConfig for rke2-traefik (Deployment + LoadBalancer IP) + whoami smoke test
 tofu/nodes                       vsphere_virtual_machine for_each over cp/worker map, cloud-init templates
@@ -59,7 +70,8 @@ Lab specifics (jump box, vCenter, SSO domain, datacenter/cluster/datastore names
 `CLAUDE.local.md`; the matching variables are in `inventory/group_vars/all/overrides.yml`. Both are git-ignored.
 - The SSO domain is not necessarily `vsphere.local`: principals are written `DOMAIN.UPPER\user` in permissions and
   `user@domain` for logins.
-- vCenter may be shared with other teams, so everything we create is `{{ cluster_name }}`-prefixed. Don't touch
+- vCenter may be shared with other teams, so everything we create is `{{ cluster_name }}`-prefixed, except the
+  Ubuntu template, one per release (`rke2-ubuntu-<codename>-tpl`) and shared by the clusters in its folder. Don't touch
   objects without that prefix.
 
 ## Known gotchas (all verified)
@@ -97,6 +109,15 @@ Lab specifics (jump box, vCenter, SSO domain, datacenter/cluster/datastore names
 - **MetalLB 0.16 enables frr-k8s by default** (FRR DaemonSet, ~170 MiB per node, BGP only); `metallb_frrk8s: false`
   keeps the speaker in native mode, which is all L2 needs. L2 ARP replies use the node's own MAC, so the port
   group needs no forged transmits / MAC changes.
+- **Ubuntu 26.04 + containerd ≤ 2.3.7: no signals inside containers.** Ubuntu sets
+  `kernel.apparmor_restrict_unprivileged_unconfined=1`, which makes runc's profile change a stack
+  (`cri-containerd.apparmor.d//&unconfined`); containerd's default profile only allows signals to the plain label,
+  so `kill` inside a container gets EACCES and a fresh MariaDB/PostgreSQL never finishes its first start (dmesg:
+  `apparmor="DENIED" operation="signal" … peer="cri-containerd.apparmor.d//&unconfined"`). Already-initialised
+  databases restart fine, which hides it. `node_prep` sets the sysctl to 0 in `/etc/sysctl.d/90-rke2-apparmor.conf`
+  only while `rke2_version` is below v1.37.4 (`node_apparmor_signal_workaround`, containerd/containerd#14485);
+  bumping `rke2_version` to v1.37.4+ (containerd 2.3.8) makes stage 3 remove it, and Ubuntu's default returns at
+  the next reboot. When that bump is done, delete the workaround tasks and this entry.
 - **lablabs.rke2 kubeconfig download** reports `changed` on every run. This is the only accepted non-idempotent task.
 - **SSO password expiry** (90 days by default) breaks both service accounts. Rotate with
   `--tags users -e sso_reset_passwords=true`, then re-run stage 4.

@@ -54,7 +54,8 @@ ssh <jumpbox> 'cd ~/vsphere-rke && docker compose run --rm -T \
 Long runs (stage 3 takes about 10 min, a full rebuild about 25 min): run them in the background with output to
 `.state/<name>.log`, then `grep -E "fatal|PLAY RECAP" -A8` the log.
 
-**Destructive operations** need explicit user consent each time: `99-destroy.yml` and `force_template=true`, and
+**Destructive operations** need explicit user consent each time: `99-destroy.yml`, `force_template=true` and
+`destroy_template=true` (the template is shared by every cluster of that Ubuntu release), and
 anything touching shared vCenter objects without the `{{ cluster_name }}` prefix or vCenter services (e.g. restarting sps).
 
 ## 3. Debug recipes
@@ -108,10 +109,13 @@ and `kubectl get csinodes`. Use the smoke test: `04-vsphere-csi.yml -e csi_smoke
    Tofu must report no changes.
 3. `kubectl get nodes -o wide`: all Ready, node names = VM names, and
    `kubectl get nodes -o custom-columns=N:.metadata.name,P:.spec.providerID` all `vsphere://…`.
+   Without CSI (`vsphere_csi_enabled: false`): no providerID check; no node carries the `uninitialized` taint.
 4. `kubectl -n vmware-system-csi get pods`: everything Running. `kubectl get csinodes` lists every node.
    `kubectl get sc` shows `vsphere-csi (default)`.
 5. `04-vsphere-csi.yml -e csi_smoke_test=true`: the PVC is Bound and the pod becomes Ready (needs the storage policy).
-6. `05-ingress.yml -e ingress_smoke_test=true`: `rke2-traefik` has `EXTERNAL-IP` = `traefik_lb_ip`, and the whoami
+   Without CSI, 4–5 become: `kubectl get sc` shows `local-path (default)`, and `-e local_path_smoke_test=true` passes.
+6. (Only with a `metallb_address_pool`; otherwise `curl http://<node-ip>/` answers Traefik's 404.)
+   `05-ingress.yml -e ingress_smoke_test=true`: `rke2-traefik` has `EXTERNAL-IP` = `traefik_lb_ip`, and the whoami
    page comes back through it with the smoke Host header. From the LAN, `http://<traefik_lb_ip>/` answers Traefik's 404.
 7. Least privilege: stage 2 ran as `svc-<cluster>-prov`, and the CSI secret holds `svc-<cluster>-csi`. Grep the logs
    for "administrator" outside stage 1: there must be none.

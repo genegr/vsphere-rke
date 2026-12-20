@@ -11,6 +11,10 @@ vsphere_host: ""                                 # e.g. esxi01.example.com to pi
 vsphere_datastore: datastore1
 vsphere_network: VM Network
 
+# Node OS and Kubernetes: defaults in main.yml (Ubuntu 24.04, a pinned RKE2 release)
+# ubuntu_version: "26.04"
+# rke2_version: v1.37.3+rke2r1
+
 # static_cidr: 192.0.2.0/24
 # static_gateway: 192.0.2.1
 dns_servers: [192.0.2.53]

@@ -17,6 +17,11 @@ gap.
 - The separate `<cluster>-placement` role: VMs inherit permissions through resource pools, so nothing with
   VirtualMachine.* may be granted on the cluster with propagation.
 - CSI role at the vCenter root, without propagation: Cns.Searchable and StorageProfile.View are checked there.
+- Standalone host (`vsphere_cluster: ""`): placement and the CSI read-only grant use `compute_object`, which is
+  the host's `ComputeResource` (same name as the host). Its root resource pool is a child of the ComputeResource
+  and a sibling of the HostSystem, so a grant on the HostSystem doesn't reach the pool.
+- `vsphere_csi_enabled: false`: the CSI user, role and grants are left out of `sso_service_accounts`,
+  `vcenter_permissions` and `roles.yml`, so no unused account exists.
 
 ## How to find a missing privilege (instead of guessing)
 - OpenTofu: run stage 2 with `-e tofu_debug=true`, then

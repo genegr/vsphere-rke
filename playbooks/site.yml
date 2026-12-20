@@ -1,5 +1,6 @@
 ---
-# Full deployment: vCenter bootstrap -> node VMs -> RKE2 -> vSphere CPI/CSI -> MetalLB/Traefik.
+# Full deployment: vCenter bootstrap -> node VMs -> RKE2 -> storage (vSphere CPI/CSI or local-path)
+# -> MetalLB/Traefik (only when metallb_address_pool is set; otherwise Traefik stays on hostPort 80/443).
 - name: Stage 1 - vCenter bootstrap
   ansible.builtin.import_playbook: 01-vcenter-bootstrap.yml
 
@@ -9,8 +10,9 @@
 - name: Stage 3 - RKE2
   ansible.builtin.import_playbook: 03-rke2.yml
 
-- name: Stage 4 - vSphere CPI/CSI
+- name: Stage 4 - storage
   ansible.builtin.import_playbook: 04-vsphere-csi.yml
 
 - name: Stage 5 - MetalLB + Traefik
   ansible.builtin.import_playbook: 05-ingress.yml
+  when: metallb_address_pool | length > 0

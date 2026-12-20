@@ -56,6 +56,24 @@ variable "worker_count" {
   type    = number
   default = 0
 }
+variable "control_plane_names" {
+  description = "Explicit control-plane VM/node names; empty = <cluster_name>-cp-NN"
+  type        = list(string)
+  default     = []
+  validation {
+    condition     = length(var.control_plane_names) == 0 || length(var.control_plane_names) == var.control_plane_count
+    error_message = "control_plane_names must be empty or have exactly control_plane_count entries."
+  }
+}
+variable "worker_names" {
+  description = "Explicit worker VM/node names; empty = <cluster_name>-wk-NN"
+  type        = list(string)
+  default     = []
+  validation {
+    condition     = length(var.worker_names) == 0 || length(var.worker_names) == var.worker_count
+    error_message = "worker_names must be empty or have exactly worker_count entries."
+  }
+}
 variable "cp_cpus" { type = number }
 variable "cp_memory_mb" { type = number }
 variable "cp_disk_gb" { type = number }

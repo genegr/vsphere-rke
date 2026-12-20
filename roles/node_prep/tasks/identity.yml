@@ -6,6 +6,7 @@
   ansible.builtin.command: hostname
   register: real_hostname
   changed_when: false
+  check_mode: false               # read-only; without it --check skips the command and the assert below fails
 
 - name: Assert the host behind this IP is the expected VM
   ansible.builtin.assert:

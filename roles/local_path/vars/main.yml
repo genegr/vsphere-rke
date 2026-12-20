@@ -1,0 +1,12 @@
+---
+# sha256 of deploy/local-path-storage.yaml per release; add an entry when bumping local_path_version.
+local_path_manifest_sha256:
+  v0.0.39: 6e588dc255fea9799e13e5d34336fbd84fe1d9a9700acf61c6dd6138cc754103
+
+# Image for the helper pod that creates/removes volume directories (upstream: unpinned busybox).
+local_path_helper_image: docker.io/library/busybox:1.37
+
+local_path_config:
+  nodePathMap:
+    - node: DEFAULT_PATH_FOR_NON_LISTED_NODES
+      paths: ["{{ local_path_node_path }}"]

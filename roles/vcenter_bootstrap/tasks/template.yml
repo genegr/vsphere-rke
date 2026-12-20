@@ -1,6 +1,14 @@
 ---
 # Ubuntu cloud-image OVA -> VM template in the cluster folder. The VM is never powered on,
 # so every clone runs cloud-init from scratch.
+- name: Check that ubuntu_version is supported
+  ansible.builtin.assert:
+    that: ubuntu_release | length > 0
+    fail_msg: >-
+      ubuntu_version {{ ubuntu_version }} is not supported; use one of {{ ubuntu_releases.keys() | list }}
+      (or add its cloud-images codename to ubuntu_releases).
+    quiet: true
+
 - name: Check whether the template already exists
   community.vmware.vmware_guest_info:
     hostname: "{{ vcenter_hostname }}"

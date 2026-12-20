@@ -8,6 +8,8 @@ only needed once, to create them (`playbooks/vcenter-access.yml`, or stage 1 of 
 | `svc-<cluster>-prov` | OpenTofu (stage 2) | create, configure, power and delete the node VMs |
 | `svc-<cluster>-csi` | vSphere CSI driver and CPI, in-cluster | create/attach/expand/delete volumes, discover nodes |
 
+With `vsphere_csi_enabled: false` the CSI user, the `<cluster>-csi` role and every `csi` grant below are not created.
+
 Verified on vCenter 8.0.3 with vSphere provider 2.17.1, vSphere CSI v3.7.4 and CPI 1.36: VM create/destroy,
 plus volume create, attach, online expand, move between nodes and delete.
 
@@ -58,20 +60,28 @@ plus volume create, attach, online expand, move between nodes and delete.
 | prov | `<cluster>-provisioner` | VM folder `<cluster>` (holds the template and the nodes) | yes |
 | prov | `<cluster>-provisioner` | node datastore (`vsphere_datastore`) | no |
 | prov | `<cluster>-provisioner` | node network (`vsphere_network`) | no |
-| prov | `<cluster>-placement` | compute cluster (or `vsphere_resource_pool`) | yes |
+| prov | `<cluster>-placement` | compute cluster, or the standalone host's compute resource (or `vsphere_resource_pool`) | yes |
 | prov | Read-only | datacenter | no |
 | csi | `<cluster>-csi` | vCenter root | no |
 | csi | Read-only | datacenter | no |
-| csi | Read-only | compute cluster | yes |
+| csi | Read-only | compute cluster, or the standalone host's compute resource | yes |
 | csi | `<cluster>-csi` | VM folder `<cluster>` | yes |
 | csi | `<cluster>-csi` | CSI datastore(s) (`csi_datastore`; every member of a datastore cluster) | no |
 
 Rules behind the layout:
 - **The provisioner is confined to its folder.** Its VM privileges only exist on the `<cluster>` folder, so it
   can't touch other VMs.
+- **Clusters may share a folder** (the same `vm_folder` in each cluster's overrides). Each cluster still has its own
+  accounts, roles and OpenTofu state; the Ubuntu template is one per release, shared through the folder.
+  `99-destroy.yml` deletes the folder only once it is empty, and the template only with `destroy_template=true`.
+  The confinement is then per folder, not per cluster: each provisioner can also change the other clusters' VMs
+  in it. Give each cluster its own folder when that matters.
 - **Placement is a separate role.** VMs inherit permissions through the resource-pool hierarchy too. A role with
   `VirtualMachine.*` granted on the cluster with propagation would apply to every VM in it, so the cluster only
   gets `Resource.AssignVMToPool`.
+- **Standalone host** (`vsphere_cluster: ""`): the grant goes on the host's `ComputeResource` (named after the
+  host, the parent of its root resource pool), not on the `HostSystem`. The root pool is a sibling of the
+  HostSystem, so a grant there wouldn't reach it.
 - **The CSI user can't create or delete VMs.** Its credentials live in a Kubernetes secret.
 - **Not granted:**
   - Tags and the storage policy: the administrator creates them in stage 1.
